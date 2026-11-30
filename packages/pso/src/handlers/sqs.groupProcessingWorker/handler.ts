@@ -223,7 +223,7 @@ export class GroupProcessingWorker extends BatchQueueOperation<
 // IoC
 export const handler = new GroupProcessingWorker(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
   analyticsService: iocGetAnalyticsService(),
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
   dispatchQueue: iocGetDispatchQueueService(),
   groupProcessingQueue: iocGetGroupProcessingQueueService(),
   notificationsRepository: iocGetNotificationDynamoRepository(),

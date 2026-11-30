@@ -109,5 +109,5 @@ export class GetNotifications extends FlexAPIHandler<typeof requestBodySchema, t
 export const handler = new GetNotifications(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
   notificationsDynamoRepository: iocGetNotificationDynamoRepository(),
   organisationsDynamoRepository: iocGetOrganisationsDynamoRepository(),
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
 })).handler();
