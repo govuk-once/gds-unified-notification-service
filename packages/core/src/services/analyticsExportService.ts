@@ -30,7 +30,7 @@ export class AnalyticsExportService {
   constructor(
     protected readonly observability: ObservabilityService,
     protected readonly config: ConfigurationService,
-    protected readonly cache: CacheService,
+    protected readonly cache: CacheService | undefined,
     protected readonly client: CloudWatchLogsClient,
     protected readonly logGroupName: string
   ) {}
@@ -38,7 +38,7 @@ export class AnalyticsExportService {
   public static async create(
     observability: ObservabilityService,
     config: ConfigurationService,
-    cache: CacheService,
+    cache: CacheService | undefined,
     client: CloudWatchLogsClient
   ) {
     return new AnalyticsExportService(
@@ -54,31 +54,37 @@ export class AnalyticsExportService {
     // Create a new log stream if one doesn't exist
     const logStreamName = new Date().toISOString().split(':').shift() ?? '';
 
-    return await this.cache.get(`${this.logStreamCacheKeyPrefix}:${logStreamName}`, {
-      factory: async (): Promise<string> => {
-        try {
-          const input = {
-            logGroupName: this.logGroupName,
-            logStreamName: logStreamName,
-          };
+    const createStream = async (): Promise<string> => {
+      try {
+        const input = {
+          logGroupName: this.logGroupName,
+          logStreamName: logStreamName,
+        };
 
-          this.observability.logger.debug('Creating new log stream', { logStreamName });
-          const command = new CreateLogStreamCommand(input);
-          await this.client.send(command);
-          this.observability.logger.debug('New log stream was created', { logStreamName });
-        } catch (error) {
-          if (error instanceof CloudWatchLogsServiceException && error.name === 'ResourceAlreadyExistsException') {
-            this.observability.logger.debug('Log stream already exists', { logStreamName });
-          } else {
-            this.observability.logger.error('Error creating log stream', {
-              error: this.observability.formatError(error),
-            });
-            throw error;
-          }
+        this.observability.logger.debug('Creating new log stream', { logStreamName });
+        const command = new CreateLogStreamCommand(input);
+        await this.client.send(command);
+        this.observability.logger.debug('New log stream was created', { logStreamName });
+      } catch (error) {
+        if (error instanceof CloudWatchLogsServiceException && error.name === 'ResourceAlreadyExistsException') {
+          this.observability.logger.debug('Log stream already exists', { logStreamName });
+        } else {
+          this.observability.logger.error('Error creating log stream', {
+            error: this.observability.formatError(error),
+          });
+          throw error;
         }
+      }
 
-        return logStreamName;
-      },
+      return logStreamName;
+    };
+
+    if (!this.cache) {
+      return createStream();
+    }
+
+    return await this.cache.get(`${this.logStreamCacheKeyPrefix}:${logStreamName}`, {
+      factory: createStream,
       ttlSeconds: 7200,
     });
   }

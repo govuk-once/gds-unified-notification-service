@@ -258,7 +258,7 @@ export const iocGetAnalyticsExportService = ioc(
     await AnalyticsExportService.create(
       iocGetObservabilityService(),
       iocGetConfigurationService(),
-      await iocGetCacheService(),
+      undefined,
       iocGetCloudWatchLogsClient()
     )
 );
