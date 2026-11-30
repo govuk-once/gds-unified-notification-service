@@ -1,7 +1,7 @@
 /* eslint-disable vitest/no-standalone-expect */
 import { Given, When } from '@cucumber/cucumber';
 import { NotificationProcessingStateEnum } from '@common/models';
-import { GetNotificationResponseSchema } from '@common/models/interfaces';
+import { GetNotificationResponseSchema, GetNotificationStatusResponse } from '@common/models/interfaces';
 import z from 'zod';
 import { iocGetNotificationDynamoRepository } from '@common/ioc';
 import { createNotification, deleteNotification } from '@test/e2e/helpers/notification';
@@ -107,18 +107,26 @@ When('I attempt to get the status of a notification', async function (this: Cust
     NotificationProcessingStateEnum.PROCESSING,
     NotificationProcessingStateEnum.PROCESSED,
     NotificationProcessingStateEnum.DISPATCHING,
-    NotificationProcessingStateEnum.DISPATCHED,
   ];
   this.assertions.push(async () => {
     await waitFor(
       async () => {
         await this.sendRequest('GET');
-        const body = this.result?.body;
-        for (const Status of expectedStatuses) {
-          expect(body).toContainEqual(expect.objectContaining({ Status, NotificationID: this.notificationID }));
+        const events = z.array(GetNotificationStatusResponse).parse(this.result?.body);
+        const hasExpectedStatuses = expectedStatuses.every((status) =>
+          events.some((event) => event.NotificationID === this.notificationID && event.Status === status)
+        );
+        const hasDispatchStatus = events.some(
+          (event) =>
+            event.NotificationID === this.notificationID &&
+            (event.Status === NotificationProcessingStateEnum.DISPATCHED ||
+              event.Status === NotificationProcessingStateEnum.DISPATCHED_WITH_WARNINGS)
+        );
+        if (!hasExpectedStatuses || !hasDispatchStatus) {
+          throw new Error(JSON.stringify(events, null, 2));
         }
       },
-      28000,
+      27000,
       4000,
       this.path
     );

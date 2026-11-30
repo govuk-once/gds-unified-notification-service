@@ -7,7 +7,6 @@ import { NotificationProcessingStateEnum } from '@common/models';
 import { e2eUUID } from '@test/e2e/helpers/uuid';
 import { waitFor } from '@test/e2e/helpers/waitFor';
 import CustomWorld from '@test/e2e/support/world';
-import { expect } from 'vitest';
 
 export const TEST_ORG_ID = 'UNS';
 
@@ -68,9 +67,16 @@ export const waitForCampaignStatus = (world: CustomWorld, expectedCounts: Campai
           throw new Error(`Campaign status returned ${campaignStatus.CampaignID} instead of ${world.campaignID}`);
         }
 
-        // Check the expected counts with sent counts of statuses
-        expect(campaignStatus.ProcessingSummary.PROCESSED).toBe(expectedCounts.PROCESSED);
-        expect(campaignStatus.ProcessingSummary.DISPATCHED).toBe(expectedCounts.DISPATCHED);
+        const processingSummary = campaignStatus.ProcessingSummary;
+        if (
+          processingSummary.PROCESSED !== expectedCounts.PROCESSED ||
+          processingSummary.DISPATCHED !== expectedCounts.DISPATCHED
+        ) {
+          throw new Error(
+            `Campaign ${world.campaignID} processing summary did not match expected counts. ` +
+              `Expected: ${JSON.stringify(expectedCounts)}; actual: ${JSON.stringify(processingSummary)}`
+          );
+        }
       } catch (error) {
         if (error instanceof FetchErrorResponse && error.status === 404) {
           throw new Error(
