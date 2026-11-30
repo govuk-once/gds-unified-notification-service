@@ -42,6 +42,7 @@
     "packages/infrastructure/cdk/cdk.context.json",
     "packages/infrastructure/cdk/buildspecs/zap-*",
     "packages/cdk/constructs/dashboards/UNSPSOUtilization.ts",
-    "packages/core/src/services/contentValidationService.test.unit.ts"
+    "packages/core/src/services/contentValidationService.test.unit.ts",
+    "*.svg"
   ]
 }
