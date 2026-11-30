@@ -115,7 +115,7 @@ export class Analytics extends BatchQueueOperation<typeof requestBodySchema, typ
 }
 
 export const handler = new Analytics(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
-  cache: iocGetCacheService().connect(),
+  cache: iocGetCacheService(),
   notifications: iocGetNotificationDynamoRepository(),
   campaigns: iocGetCampaignsDynamoRepository(),
   analyticsExportService: iocGetAnalyticsExportService(),

@@ -25,7 +25,7 @@ export const handler = new Dispatch(iocGetConfigurationService(), iocGetObservab
   notificationsDynamoRepository: iocGetNotificationDynamoRepository(),
   notificationsService: iocGetNotificationService(),
   analyticsService: iocGetAnalyticsService(),
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
   circuitBreakerService: iocGetCircuitBreakerService(DISPATCH_PLATFORM_KEY),
 })).handler();
 ```

@@ -17,6 +17,7 @@ export const INotificationStatusSchema = z.object({
     NotificationStateEnum.DISPATCHING,
     NotificationStateEnum.DISPATCHED,
     NotificationStateEnum.DISPATCHING_FAILED,
+    NotificationStateEnum.DISPATCHED_WITH_WARNINGS,
     NotificationStateEnum.READ,
     NotificationStateEnum.MARKED_AS_UNREAD,
     NotificationStateEnum.HIDDEN,
