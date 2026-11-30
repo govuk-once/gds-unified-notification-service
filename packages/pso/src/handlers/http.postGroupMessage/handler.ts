@@ -185,7 +185,7 @@ export class PostGroupMessage extends APIHandler<
 }
 
 export const handler = new PostGroupMessage(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
   groupProcessingQueue: iocGetGroupProcessingQueueService(),
   groupStoreDynamoRepository: iocGetGroupStoreDynamoRepository(),
   validationService: iocGetValidationService(),
