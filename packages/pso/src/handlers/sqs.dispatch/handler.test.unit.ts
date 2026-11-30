@@ -174,7 +174,7 @@ describe('Dispatch QueueHandler', async () => {
     // Arrange
     serviceMocks.notificationServiceMock.send.mockResolvedValue({
       requestId: '123',
-      additionalStatuses: [NotificationStateEnum.DISPATCHED_TO_MESSAGE_CENTER_ONLY_DUE_TO_MISSING_OS_SUBSCRIPTION],
+      additionalStatuses: [NotificationStateEnum.DISPATCHED_WITH_WARNINGS],
     } as unknown as NotificationAdapterResult);
 
     // Act
@@ -183,7 +183,7 @@ describe('Dispatch QueueHandler', async () => {
     // Assert
     expect(serviceMocks.analyticsServiceMock.publishEvent).toHaveBeenCalledWith(
       expect.objectContaining({ NotificationID: message.NotificationID }),
-      NotificationStateEnum.DISPATCHED_TO_MESSAGE_CENTER_ONLY_DUE_TO_MISSING_OS_SUBSCRIPTION
+      NotificationStateEnum.DISPATCHED_WITH_WARNINGS
     );
   });
 

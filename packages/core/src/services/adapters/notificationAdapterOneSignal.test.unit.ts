@@ -166,9 +166,7 @@ describe('NotificationAdapterOneSignal', async () => {
       // Act
       const result = await instance.send(req);
       // Assert
-      expect(result.additionalStatuses).toContain(
-        NotificationStateEnum.DISPATCHED_TO_MESSAGE_CENTER_ONLY_DUE_TO_MISSING_OS_SUBSCRIPTION
-      );
+      expect(result.additionalStatuses).toContain(NotificationStateEnum.DISPATCHED_WITH_WARNINGS);
       expect(observabilityMocks.logger.warn).toHaveBeenCalledWith(
         'OneSignal Subscription missing - confirm consent state',
         {

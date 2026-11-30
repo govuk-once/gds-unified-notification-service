@@ -127,9 +127,7 @@ export class NotificationAdapterOneSignal implements NotificationAdapter {
             ConsentStatus: request.ConsentStatus,
             ExternalUserID: request.ExternalUserID,
           });
-          additionalStatuses.push(
-            NotificationStateEnum.DISPATCHED_TO_MESSAGE_CENTER_ONLY_DUE_TO_MISSING_OS_SUBSCRIPTION
-          );
+          additionalStatuses.push(NotificationStateEnum.DISPATCHED_WITH_WARNINGS);
         } else {
           if (result.status === 404) {
             throw new NoDispatchIdFound([`User ${request.ExternalUserID} does not exist in OneSignal service`]);
