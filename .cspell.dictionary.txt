@@ -20,6 +20,7 @@ deeplink
 DEPO
 dept
 dispatchfailureratehigh
+mfas
 dlqs
 dvla
 DVSA
@@ -90,6 +91,7 @@ tradeoffs
 treeify
 truststore
 unnamespaced
+userpool
 valkey
 vars
 vitest
