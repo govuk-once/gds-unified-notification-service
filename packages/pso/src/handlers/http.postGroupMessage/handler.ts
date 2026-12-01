@@ -13,10 +13,10 @@ import {
   type ITypedRequestResponse,
 } from '@common';
 import { psoAuthorizerSchema } from '@common/middlewares/interfaces/IAuthorizer';
+import { IGroupMessage, IGroupMessageMetadata, IGroupMessageSchema } from '@common/models/interfaces';
 import { GroupProcessingQueueService } from '@common/services/groupProcessingQueueService';
 import { ValidationService } from '@common/services/validationService';
 import { chunkArray } from '@common/utils/chunkArray';
-import { IGroupMessage, IGroupMessageMetadata, IGroupMessageSchema } from '@common/models/interfaces';
 import SSMParameters from '@shared/ssmParameter';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
@@ -160,6 +160,7 @@ export class PostGroupMessage extends APIHandler<
 }
 
 export const handler = new PostGroupMessage(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
+  cacheService: iocGetCacheService(),
   groupProcessingQueue: iocGetGroupProcessingQueueService(),
   groupStoreDynamoRepository: iocGetGroupStoreDynamoRepository(),
   validationService: iocGetValidationService(),

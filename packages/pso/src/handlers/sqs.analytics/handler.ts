@@ -1,7 +1,7 @@
 import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import {
   HandlerDependencies,
-  iocGetAnalyticsExportService,
+  iocGetAnalyticsLogService,
   iocGetCacheService,
   iocGetCampaignsDynamoRepository,
   iocGetConfigurationService,
@@ -10,7 +10,7 @@ import {
 } from '@common/ioc';
 import { BatchQueueOperation } from '@common/operations/batchQueueOperation';
 import { CampaignsDynamoRepository, NotificationsDynamoRepository } from '@common/repositories';
-import { AnalyticsExportService, CacheService, MetricsLabels, ObservabilityService } from '@common/services';
+import { AnalyticsLogService, CacheService, MetricsLabels, ObservabilityService } from '@common/services';
 import { ConfigurationService } from '@common/services/configurationService';
 import { IAnalyticsSchema, IIdentifiableMessageSchema } from '@common/models/interfaces';
 import { SQSRecord } from 'aws-lambda';
@@ -53,7 +53,7 @@ export class Analytics extends BatchQueueOperation<typeof requestBodySchema, typ
   public cache!: CacheService;
   public notifications!: NotificationsDynamoRepository;
   public campaigns!: CampaignsDynamoRepository;
-  public analyticsExportService!: AnalyticsExportService;
+  public analyticsLogService!: AnalyticsLogService;
 
   constructor(
     protected config: ConfigurationService,
@@ -82,7 +82,7 @@ export class Analytics extends BatchQueueOperation<typeof requestBodySchema, typ
       NotificationID: entry.NotificationID,
       Status: entry.Event,
     });
-    await this.analyticsExportService.logAnalytics(entry);
+    await this.analyticsLogService.logAnalytics(entry);
 
     // Increments campaign
     if (entry.CampaignID) {
@@ -115,8 +115,8 @@ export class Analytics extends BatchQueueOperation<typeof requestBodySchema, typ
 }
 
 export const handler = new Analytics(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
-  cache: iocGetCacheService().connect(),
+  cache: iocGetCacheService(),
   notifications: iocGetNotificationDynamoRepository(),
   campaigns: iocGetCampaignsDynamoRepository(),
-  analyticsExportService: iocGetAnalyticsExportService(),
+  analyticsLogService: iocGetAnalyticsLogService(),
 })).handler();

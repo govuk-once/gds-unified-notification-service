@@ -58,8 +58,17 @@ export class CacheService {
         host: cacheHost,
         port: 6379,
         tls: true,
+        // Back-off based on the retry number, i.e. 3rd retry will back-off for 300ms
+        reconnectStrategy: (retries) => Math.min(retries * 100, 3000),
       },
     });
+
+    // Without this listener an ECONNRESET on thaw fires as an uncaught exception, crashing the runtime
+    this.cache.on('error', (err: Error) => {
+      this.observability.logger.error('Redis client error', { error: err });
+      this.observability.metrics.addMetric(MetricsLabels.CACHE_CONNECTION_ERROR, MetricUnit.Count, 1);
+    });
+
     await this.cache.connect();
     return this;
   }

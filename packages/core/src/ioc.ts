@@ -17,6 +17,7 @@ import {
 } from '@common/repositories';
 import {
   AnalyticsExportService,
+  AnalyticsLogService,
   AnalyticsQueueService,
   AnalyticsService,
   CacheService,
@@ -142,10 +143,8 @@ export const iocGetSMConfigurationService = ioc(
   () => new SMConfigurationService(iocGetSecretManagerClient(), iocGetObservabilityService())
 );
 
-export const iocGetCacheService = ioc(
-  'CacheService',
-  Mode.SINGLETON,
-  () => new CacheService(iocGetConfigurationService(), iocGetObservabilityService())
+export const iocGetCacheService = ioc('CacheService', Mode.TIMEBOUND_SINGLETON, async () =>
+  new CacheService(iocGetConfigurationService(), iocGetObservabilityService()).connect()
 );
 
 // Services - Queue dispatches
@@ -255,25 +254,32 @@ export const iocGetAnalyticsQueue = ioc(
 
 export const iocGetAnalyticsExportService = ioc(
   'AnalyticsExportService',
-  Mode.SINGLETON,
+  Mode.TIMEBOUND_SINGLETON,
   async () =>
     await AnalyticsExportService.create(
       iocGetObservabilityService(),
       iocGetConfigurationService(),
-      iocGetCacheService(),
+      iocGetCloudWatchLogsClient()
+    )
+);
+
+export const iocGetAnalyticsLogService = ioc(
+  'AnalyticsLogService',
+  Mode.TIMEBOUND_SINGLETON,
+  async () =>
+    await AnalyticsLogService.create(
+      iocGetObservabilityService(),
+      iocGetConfigurationService(),
+      await iocGetCacheService(),
       iocGetCloudWatchLogsClient()
     )
 );
 
 export const iocGetAnalyticsService = ioc(
   'AnalyticsService',
-  Mode.SINGLETON,
+  Mode.TIMEBOUND_SINGLETON,
   async () =>
-    new AnalyticsService(
-      await iocGetCacheService().connect(),
-      iocGetObservabilityService(),
-      await iocGetAnalyticsQueue()
-    )
+    new AnalyticsService(await iocGetCacheService(), iocGetObservabilityService(), await iocGetAnalyticsQueue())
 );
 
 // Services - Circuit Breaker (one instance per platform)
@@ -285,7 +291,7 @@ export const iocGetCircuitBreakerService = (platform: string): Promise<CircuitBr
       new CircuitBreakerService(
         iocGetObservabilityService(),
         iocGetConfigurationService(),
-        await iocGetCacheService().connect(),
+        await iocGetCacheService(),
         platform
       )
   )();

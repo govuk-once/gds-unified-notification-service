@@ -78,6 +78,9 @@ PSOs connect to UNS over **mutual TLS (mTLS)** combined with an API key. There a
 
 ### Sending to an individual user
 
+[![Very high level postMessage flow overview](./postMessage.flow.svg)](./postMessage.flow.svg)
+Note: this svg was created via draw.io and can be easily amended in the future.
+
 PSOs send individual notifications via `POST /send`. A request can contain 1–10 notifications in a single call.
 
 | Field | Required | Description |
@@ -139,6 +142,9 @@ sequenceDiagram
 ---
 
 ### Sending to a group
+
+[![Very high level postGroupMessage flow overview](./postGroupMessage.flow.svg)](./postGroupMessage.flow.svg)
+Note: this svg was created via draw.io and can be easily amended in the future.
 
 PSOs send group notifications via `POST /v1/send-to-group`. UNS fans out the message to every user who has joined the target group. All content and channel fields from the individual send apply here too.
 

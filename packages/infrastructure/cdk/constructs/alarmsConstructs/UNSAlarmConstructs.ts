@@ -144,7 +144,9 @@ export class UNSAlarmsConstruct extends Construct {
     metric: IMetric;
     stdDevs: number;
     comparisonOperator: ComparisonOperator;
-  }) {
+  }): AnomalyDetectionAlarm | undefined {
+    if (this.config.isEphemeral) return undefined;
+
     const alarm = new AnomalyDetectionAlarm(this, props.id, {
       alarmName: props.name,
       alarmDescription: props.description,
