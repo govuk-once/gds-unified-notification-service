@@ -59,8 +59,8 @@ export class UNSAdminPortalStack extends Stack {
     }).GET(`getStatusV1`, `/v1/status`, getHealthcheck.integration);
 
     SSMFromObject(this, config, {
-      [SSMParameters.Portal.Cognito.UserPoolId.Path]: cognito.userPool.userPoolId,
-      [SSMParameters.Portal.Cognito.UserPoolClientId.Path]: cognito.userPoolClient.userPoolClientId,
+      [SSMParameters.Portal.Cognito.UserPoolId.Path]: cognito.userPool.ref,
+      [SSMParameters.Portal.Cognito.UserPoolClientId.Path]: cognito.userPoolClient.ref,
       [SSMParameters.Portal.Cognito.Domain.Path]: cognito.domainBaseUrl,
       [SSMParameters.Portal.Cognito.SignInUrl.Path]: cognito.signInUrl,
     });

@@ -1,13 +1,10 @@
 import { EnvVars } from '@infra/cdk/config';
+import { Stack } from 'aws-cdk-lib';
 import {
-  AccountRecovery,
   CfnUserPool,
+  CfnUserPoolClient,
+  CfnUserPoolDomain,
   CfnUserPoolUICustomizationAttachment,
-  Mfa,
-  OAuthScope,
-  UserPool,
-  UserPoolClient,
-  UserPoolClientIdentityProvider,
 } from 'aws-cdk-lib/aws-cognito';
 import { Construct } from 'constructs';
 import { readFileSync } from 'node:fs';
@@ -18,73 +15,75 @@ export interface UNSCognitoConstructProps {
 }
 
 export class UNSCognitoConstruct extends Construct {
-  public readonly userPool: UserPool;
-  public readonly userPoolClient: UserPoolClient;
+  public readonly userPool: CfnUserPool;
+  public readonly userPoolClient: CfnUserPoolClient;
   public readonly domainBaseUrl: string;
   public readonly signInUrl: string;
 
   constructor(scope: Construct, config: EnvVars, props: UNSCognitoConstructProps) {
     super(scope, config.utils.constructNamingHelper('portal', 'cognito'));
 
-    this.userPool = new UserPool(this, config.utils.constructNamingHelper('portal', 'userpool'), {
-      userPoolName: config.utils.namingHelper('portal', 'userpool'),
-      selfSignUpEnabled: false,
-      signInAliases: { email: true },
-      signInCaseSensitive: false,
-      standardAttributes: {
-        email: { required: true, mutable: true },
+    this.userPool = new CfnUserPool(this, config.utils.constructNamingHelper('portal', 'users'), {
+      userPoolName: config.utils.namingHelper('portal', 'users'),
+      adminCreateUserConfig: {
+        allowAdminCreateUserOnly: true,
+        unusedAccountValidityDays: 1,
       },
-      passwordPolicy: {
-        minLength: 12,
-        requireUppercase: true,
-        requireLowercase: true,
-        requireDigits: true,
-        requireSymbols: true,
+      usernameAttributes: ['email'],
+      usernameConfiguration: { caseSensitive: false },
+      schema: [{ name: 'email', attributeDataType: 'String', required: true, mutable: true }],
+      policies: {
+        passwordPolicy: {
+          minimumLength: 12,
+          requireUppercase: true,
+          requireLowercase: true,
+          requireNumbers: true,
+          requireSymbols: true,
+        },
       },
-      mfa: Mfa.REQUIRED,
-      mfaSecondFactor: { otp: true, sms: false },
-      accountRecovery: AccountRecovery.EMAIL_ONLY,
-      removalPolicy: config.removalPolicy,
-      deletionProtection: config.isPersistentEnv,
+      mfaConfiguration: 'ON',
+      enabledMfas: ['SOFTWARE_TOKEN_MFA'],
+      accountRecoverySetting: {
+        recoveryMechanisms: [{ name: 'verified_email', priority: 1 }],
+      },
+      deletionProtection: config.isPersistentEnv ? 'ACTIVE' : 'INACTIVE',
+    });
+    this.userPool.applyRemovalPolicy(config.removalPolicy);
+
+    const cognitoDomain = new CfnUserPoolDomain(this, config.utils.constructNamingHelper('portal', 'auth'), {
+      domain: config.utils.namingHelper('portal', 'auth'),
+      userPoolId: this.userPool.ref,
     });
 
-    // Temporary password validity is not exposed as an L2 prop — set via CloudFormation override
-    (this.userPool.node.defaultChild as CfnUserPool).addPropertyOverride(
-      'AdminCreateUserConfig.UnusedAccountValidityDays',
-      1
-    );
-
-    const cognitoDomain = this.userPool.addDomain(config.utils.constructNamingHelper('portal', 'cognitoDomain'), {
-      cognitoDomain: {
-        domainPrefix: config.utils.namingHelper('portal', 'login'),
-      },
-    });
-
-    this.userPoolClient = new UserPoolClient(this, config.utils.constructNamingHelper('portal', 'userPoolClient'), {
-      userPool: this.userPool,
-      userPoolClientName: config.utils.namingHelper('portal', 'client'),
+    this.userPoolClient = new CfnUserPoolClient(this, config.utils.constructNamingHelper('portal', 'client'), {
+      userPoolId: this.userPool.ref,
+      clientName: config.utils.namingHelper('portal', 'client'),
       generateSecret: false,
-      authFlows: { userSrp: true },
+      explicitAuthFlows: ['ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
       // Maps UserNotFoundException → NotAuthorizedException so both return the same generic error
-      preventUserExistenceErrors: true,
-      oAuth: {
-        flows: { authorizationCodeGrant: true },
-        scopes: [OAuthScope.EMAIL, OAuthScope.OPENID, OAuthScope.PROFILE],
-        callbackUrls: [`${props.portalBaseUrl}/callback`],
-        logoutUrls: [`${props.portalBaseUrl}/`],
-      },
-      supportedIdentityProviders: [UserPoolClientIdentityProvider.COGNITO],
+      preventUserExistenceErrors: 'ENABLED',
+      allowedOAuthFlows: ['code'],
+      allowedOAuthFlowsUserPoolClient: true,
+      allowedOAuthScopes: ['email', 'openid', 'profile'],
+      callbackUrLs: [`${props.portalBaseUrl}/callback`],
+      logoutUrLs: [`${props.portalBaseUrl}/`],
+      supportedIdentityProviders: ['COGNITO'],
     });
 
     new CfnUserPoolUICustomizationAttachment(this, config.utils.constructNamingHelper('portal', 'uiCustomization'), {
-      userPoolId: this.userPool.userPoolId,
-      clientId: this.userPoolClient.userPoolClientId,
+      userPoolId: this.userPool.ref,
+      clientId: this.userPoolClient.ref,
       css: readFileSync(props.cssPath, 'utf8'),
     });
 
-    this.domainBaseUrl = cognitoDomain.baseUrl();
-    this.signInUrl = cognitoDomain.signInUrl(this.userPoolClient, {
-      redirectUri: `${props.portalBaseUrl}/callback`,
-    });
+    const region = Stack.of(this).region;
+    this.domainBaseUrl = `https://${cognitoDomain.ref}.auth.${region}.amazoncognito.com`;
+    this.signInUrl = [
+      this.domainBaseUrl,
+      `/login?client_id=${this.userPoolClient.ref}`,
+      `&response_type=code`,
+      `&scope=email+openid+profile`,
+      `&redirect_uri=${encodeURIComponent(`${props.portalBaseUrl}/callback`)}`,
+    ].join('');
   }
 }
