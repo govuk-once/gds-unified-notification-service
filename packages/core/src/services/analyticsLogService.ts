@@ -47,7 +47,7 @@ export class AnalyticsLogService {
   }
 
   private async getLogStreamName() {
-    const logStreamName = new Date().toISOString().split(':').shift() ?? '';
+    const logStreamName = new Date().toISOString().split(':').shift()!;
 
     return await this.cache.get(`${this.logStreamCacheKeyPrefix}:${logStreamName}`, {
       factory: async (): Promise<string> => {

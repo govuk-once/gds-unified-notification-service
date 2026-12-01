@@ -148,6 +148,33 @@ describe('Analytics QueueHandler', async () => {
     expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledTimes(1);
   });
 
+  it('should use organisationID as cache key when departmentID is missing', async () => {
+    // Arrange
+    const noDeptMessage = { ...message, DepartmentID: undefined };
+    const noDeptEvent = mockQueueEvent(noDeptMessage);
+
+    // Act
+    await handler(noDeptEvent, context);
+
+    // Assert
+    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledWith(
+      `/${message.OrganisationID}/${message.NotificationID}/Status`,
+      message.Event
+    );
+  });
+
+  it('should not increment campaigns if no campaignID is provided in the analytics', async () => {
+    // Arrange
+    const noCampaignMessage = { ...message, CampaignID: undefined };
+    const noCampaignEvent = mockQueueEvent(noCampaignMessage);
+
+    // Act
+    await handler(noCampaignEvent, context);
+
+    // Assert
+    expect(serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns).not.toHaveBeenCalled();
+  });
+
   it('should throw an error for invalid records', async () => {
     // Arrange
     const failedEvent = mockQueueEvent(failedMessage);

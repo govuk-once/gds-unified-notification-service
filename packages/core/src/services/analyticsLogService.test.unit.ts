@@ -1,3 +1,4 @@
+import { ResourceAlreadyExistsException } from '@aws-sdk/client-cloudwatch-logs';
 import { InvalidCharacterError, NotificationStateEnum } from '@common/models';
 import { AnalyticsLogService } from '@common/services/analyticsLogService';
 import SSMParameters from '@shared/ssmParameter';
@@ -57,8 +58,10 @@ describe('AnalyticsLogService', async () => {
     });
 
     it('should get log stream name from cache and push the analytic to the log group.', async () => {
+      // Act
       await instance.logAnalytics(analytics);
 
+      // Assert
       expect(awsClientMocks.cloudWatchLogsClientMock.send).toHaveBeenCalledWith(
         expect.objectContaining({
           input: {
@@ -85,6 +88,7 @@ describe('AnalyticsLogService', async () => {
     });
 
     it('should handle optional values when converting to csv.', async () => {
+      // Arrange
       const analyticsNoDepID = { ...analytics, DepartmentID: undefined };
       const mockCsvNoDepID = [
         '',
@@ -97,8 +101,10 @@ describe('AnalyticsLogService', async () => {
         NotificationStateEnum.RECEIVED,
       ].join(',');
 
+      // Act
       await instance.logAnalytics(analyticsNoDepID);
 
+      // Assert
       expect(awsClientMocks.cloudWatchLogsClientMock.send).toHaveBeenCalledWith(
         expect.objectContaining({
           input: {
@@ -116,11 +122,14 @@ describe('AnalyticsLogService', async () => {
     });
 
     it('should throw an error if an analytics object contain an invalid char , .', async () => {
+      // Arrange
       const invalidAnalytics = { ...analytics, CampaignID: 'invalid-camp,' };
       const invalidAnalyticsLog = { ...analyticsLog, CampaignID: 'invalid-camp,' };
 
+      // Act
       const result = instance.logAnalytics(invalidAnalytics);
 
+      // Assert
       await expect(result).rejects.toThrow(
         new InvalidCharacterError(['Analytics contains invalid char , or " for csv format.'])
       );
@@ -134,11 +143,14 @@ describe('AnalyticsLogService', async () => {
     });
 
     it('should throw an error if an analytics object contain an invalid char " .', async () => {
+      // Arrange
       const invalidAnalytics = { ...analytics, CampaignID: 'invalid-camp"' };
       const invalidAnalyticsLog = { ...analyticsLog, CampaignID: 'invalid-camp"' };
 
+      // Act
       const result = instance.logAnalytics(invalidAnalytics);
 
+      // Assert
       await expect(result).rejects.toThrow(
         new InvalidCharacterError(['Analytics contains invalid char , or " for csv format.'])
       );
@@ -148,6 +160,66 @@ describe('AnalyticsLogService', async () => {
           field: 'CampaignID',
           analyticsLog: invalidAnalyticsLog,
         }
+      );
+    });
+  });
+
+  describe('logAnalytics - stream creation', () => {
+    const date = new Date('2026-01-01T12:30:00.000Z');
+    const logStreamName = date.toISOString().split(':').shift()!;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(date);
+    });
+
+    it('should create a new log stream and push the analytic when log stream is not cached.', async () => {
+      // Arrange
+      serviceMocks.cacheServiceMock.get.mockImplementationOnce(
+        (_key, options) =>
+          (options as { factory?: () => Promise<string> } | undefined)?.factory?.() ?? Promise.resolve(undefined)
+      );
+
+      // Act
+      await instance.logAnalytics(analytics);
+
+      // Assert
+      expect(awsClientMocks.cloudWatchLogsClientMock.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('should use an existing log stream if ResourceAlreadyExistsException is thrown.', async () => {
+      // Arrange
+      serviceMocks.cacheServiceMock.get.mockImplementationOnce(
+        (_key, options) =>
+          (options as { factory?: () => Promise<string> } | undefined)?.factory?.() ?? Promise.resolve(undefined)
+      );
+      const error = new ResourceAlreadyExistsException({ message: 'Already exists.', $metadata: {} });
+      awsClientMocks.cloudWatchLogsClientMock.send.mockRejectedValueOnce(error).mockResolvedValueOnce(undefined);
+
+      // Act
+      await instance.logAnalytics(analytics);
+
+      // Assert
+      expect(observabilityMocks.logger.debug).toHaveBeenCalledWith('Log stream already exists', { logStreamName });
+    });
+
+    it('should rethrow unexpected errors that occur when creating a log stream.', async () => {
+      // Arrange
+      serviceMocks.cacheServiceMock.get.mockImplementationOnce(
+        (_key, options) =>
+          (options as { factory?: () => Promise<string> } | undefined)?.factory?.() ?? Promise.resolve(undefined)
+      );
+      const unexpectedError = new Error('Connection error');
+      awsClientMocks.cloudWatchLogsClientMock.send.mockRejectedValueOnce(unexpectedError);
+
+      // Act
+      const result = instance.logAnalytics(analytics);
+
+      // Assert
+      await expect(result).rejects.toThrow('Connection error');
+      expect(observabilityMocks.logger.error).toHaveBeenCalledWith(
+        'Error creating log stream',
+        expect.objectContaining({ error: expect.anything() })
       );
     });
   });

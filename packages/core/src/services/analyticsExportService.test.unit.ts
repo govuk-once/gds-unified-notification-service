@@ -36,6 +36,7 @@ describe('AnalyticsExportService', async () => {
 
   describe('logStreamToS3Bucket', () => {
     it('should export the log stream from cloudwatch using the previous hours log group to s3.', async () => {
+      // Arrange
       vi.useFakeTimers();
       const date = new Date('2026-01-01T12:30:00Z');
       vi.setSystemTime(date);
@@ -43,8 +44,10 @@ describe('AnalyticsExportService', async () => {
       const fromTime = new Date('2026-01-01T10:30:00Z');
       const toTime = new Date('2026-01-01T12:30:00Z');
 
+      // Act
       await instance.logStreamToS3Bucket(date.toISOString());
 
+      // Assert
       expect(awsClientMocks.cloudWatchLogsClientMock.send).toHaveBeenCalledWith(
         expect.objectContaining({
           input: {
@@ -61,6 +64,7 @@ describe('AnalyticsExportService', async () => {
     });
 
     it('should export the log stream from cloudwatch using the previous hours log when it occurs across midnight.', async () => {
+      // Arrange
       vi.useFakeTimers();
       const date = new Date('2026-01-01T00:30:00Z');
       vi.setSystemTime(date);
@@ -68,8 +72,10 @@ describe('AnalyticsExportService', async () => {
       const fromTime = new Date('2025-12-31T22:30:00Z');
       const toTime = new Date('2026-01-01T00:30:00Z');
 
+      // Act
       await instance.logStreamToS3Bucket(date.toISOString());
 
+      // Assert
       expect(awsClientMocks.cloudWatchLogsClientMock.send).toHaveBeenCalledWith(
         expect.objectContaining({
           input: {
@@ -86,8 +92,10 @@ describe('AnalyticsExportService', async () => {
     });
 
     it('should throw an error if called with a string that is not a timestamp.', async () => {
+      // Act
       const result = instance.logStreamToS3Bucket('time');
 
+      // Assert
       await expect(result).rejects.toThrow(ParsingFailedError);
     });
   });
