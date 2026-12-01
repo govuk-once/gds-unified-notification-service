@@ -50,7 +50,7 @@ describe('Analytics QueueHandler', async () => {
       cache: Promise.resolve(serviceMocks.cacheServiceMock),
       notifications: Promise.resolve(serviceMocks.notificationsDynamoRepositoryMock),
       campaigns: Promise.resolve(serviceMocks.campaignsDynamoRepositoryMock),
-      analyticsExportService: Promise.resolve(serviceMocks.analyticsExportServiceMock),
+      analyticsLogService: Promise.resolve(serviceMocks.analyticsLogServiceMock),
     }));
     handler = instance.handler();
   });
@@ -107,8 +107,8 @@ describe('Analytics QueueHandler', async () => {
     await handler(event, context);
 
     // Assert
-    expect(serviceMocks.analyticsExportServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.analyticsExportServiceMock.logAnalytics).toHaveBeenCalledWith(message);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledWith(message);
   });
 
   it('should increment campaign if a campaignID is provided in the analytics', async () => {
@@ -146,6 +146,33 @@ describe('Analytics QueueHandler', async () => {
     });
     expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledTimes(1);
     expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledTimes(1);
+  });
+
+  it('should use organisationID as cache key when departmentID is missing', async () => {
+    // Arrange
+    const noDeptMessage = { ...message, DepartmentID: undefined };
+    const noDeptEvent = mockQueueEvent(noDeptMessage);
+
+    // Act
+    await handler(noDeptEvent, context);
+
+    // Assert
+    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledWith(
+      `/${message.OrganisationID}/${message.NotificationID}/Status`,
+      message.Event
+    );
+  });
+
+  it('should not increment campaigns if no campaignID is provided in the analytics', async () => {
+    // Arrange
+    const noCampaignMessage = { ...message, CampaignID: undefined };
+    const noCampaignEvent = mockQueueEvent(noCampaignMessage);
+
+    // Act
+    await handler(noCampaignEvent, context);
+
+    // Assert
+    expect(serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns).not.toHaveBeenCalled();
   });
 
   it('should throw an error for invalid records', async () => {
