@@ -22,8 +22,8 @@ interface OneSignalPushNotificationResponse {
   errors:
     | {
         invalid_aliases: {
-          external_id: string[];
-          one_signal_id: string[];
+          external_id?: string[];
+          one_signal_id?: string[];
         };
         invalid_player_ids: string[];
       }
@@ -122,7 +122,20 @@ export class NotificationAdapterOneSignal implements NotificationAdapter {
           Array.isArray(result.body.errors) &&
           result.body.errors.every((e) => e == 'All included players are not subscribed')
         ) {
+          // No subscriptions at all
           this.observability.logger.warn(`OneSignal Subscription missing - confirm consent state`, {
+            ...metadata,
+            ConsentStatus: request.ConsentStatus,
+            ExternalUserID: request.ExternalUserID,
+          });
+          additionalStatuses.push(NotificationStateEnum.DISPATCHED_WITH_WARNINGS);
+        } else if (
+          !Array.isArray(result.body.errors) &&
+          result.body.errors &&
+          'invalid_aliases' in result.body.errors
+        ) {
+          // Has subscriptions - however these have been disabled
+          this.observability.logger.warn(`OneSignal Subscriptions - no active subscriptions`, {
             ...metadata,
             ConsentStatus: request.ConsentStatus,
             ExternalUserID: request.ExternalUserID,
