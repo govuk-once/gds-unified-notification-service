@@ -17,7 +17,7 @@ import { Duration, Stack } from 'aws-cdk-lib';
 import { IdentitySource, RequestAuthorizer } from 'aws-cdk-lib/aws-apigateway';
 import { Dashboard } from 'aws-cdk-lib/aws-cloudwatch';
 import { Schedule } from 'aws-cdk-lib/aws-events';
-import { CfnAccessKey, Effect, PolicyStatement, ServicePrincipal, User } from 'aws-cdk-lib/aws-iam';
+import { ArnPrincipal, CfnAccessKey, Effect, PolicyStatement, ServicePrincipal, User } from 'aws-cdk-lib/aws-iam';
 import { LogGroup } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
@@ -241,28 +241,22 @@ export class UNSPSOResource extends Construct {
         : undefined;
 
     if (bqExportUser && analyticsExportBucket) {
-      bqExportUser.addToPolicy(
+      analyticsExportBucket.addToResourcePolicy(
         new PolicyStatement({
-          sid: 'AllowBigQueryS3ListBucket',
           effect: Effect.ALLOW,
-          actions: ['s3:ListBucket'],
-          resources: [analyticsExportBucket.bucketArn],
-        })
-      );
-      bqExportUser.addToPolicy(
-        new PolicyStatement({
-          sid: 'AllowBigQueryS3GetObject',
-          effect: Effect.ALLOW,
-          actions: ['s3:GetObject'],
+          principals: [new ArnPrincipal(bqExportUser.userArn)],
+          actions: ['s3:GetObject*'],
           resources: [analyticsExportBucket.arnForObjects('*')],
         })
       );
-      applyCheckovSkipsRecursive(bqExportUser, [
-        [
-          'CKV_AWS_40',
-          '"Ensure IAM policies are attached only to groups or roles (Reducing access management complexity may in-turn reduce opportunity for a principal to inadvertently receive or retain excessive privileges.)" - explicitly scoped to a single bucket in this case for least required privilege',
-        ],
-      ]);
+      analyticsExportBucket.addToResourcePolicy(
+        new PolicyStatement({
+          effect: Effect.ALLOW,
+          principals: [new ArnPrincipal(bqExportUser.userArn)],
+          actions: ['s3:GetBucket*', 's3:List*'],
+          resources: [analyticsExportBucket.bucketArn],
+        })
+      );
     }
 
     //// =====================================================
