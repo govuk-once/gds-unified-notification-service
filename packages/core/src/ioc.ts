@@ -17,6 +17,7 @@ import {
 } from '@common/repositories';
 import {
   AnalyticsExportService,
+  AnalyticsLogService,
   AnalyticsQueueService,
   AnalyticsService,
   CacheService,
@@ -258,7 +259,18 @@ export const iocGetAnalyticsExportService = ioc(
     await AnalyticsExportService.create(
       iocGetObservabilityService(),
       iocGetConfigurationService(),
-      undefined,
+      iocGetCloudWatchLogsClient()
+    )
+);
+
+export const iocGetAnalyticsLogService = ioc(
+  'AnalyticsLogService',
+  Mode.TIMEBOUND_SINGLETON,
+  async () =>
+    await AnalyticsLogService.create(
+      iocGetObservabilityService(),
+      iocGetConfigurationService(),
+      await iocGetCacheService(),
       iocGetCloudWatchLogsClient()
     )
 );
