@@ -50,7 +50,7 @@ describe('Analytics QueueHandler', async () => {
       cache: Promise.resolve(serviceMocks.cacheServiceMock),
       notifications: Promise.resolve(serviceMocks.notificationsDynamoRepositoryMock),
       campaigns: Promise.resolve(serviceMocks.campaignsDynamoRepositoryMock),
-      analyticsExportService: Promise.resolve(serviceMocks.analyticsExportServiceMock),
+      analyticsLogService: Promise.resolve(serviceMocks.analyticsLogServiceMock),
     }));
     handler = instance.handler();
   });
@@ -107,8 +107,8 @@ describe('Analytics QueueHandler', async () => {
     await handler(event, context);
 
     // Assert
-    expect(serviceMocks.analyticsExportServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.analyticsExportServiceMock.logAnalytics).toHaveBeenCalledWith(message);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledWith(message);
   });
 
   it('should increment campaign if a campaignID is provided in the analytics', async () => {
