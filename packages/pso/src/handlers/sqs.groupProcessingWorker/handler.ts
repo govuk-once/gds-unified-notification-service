@@ -2,6 +2,7 @@ import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import {
   HandlerDependencies,
   iocGetAnalyticsService,
+  iocGetCacheService,
   iocGetConfigurationService,
   iocGetDispatchQueueService,
   iocGetNotificationDynamoRepository,

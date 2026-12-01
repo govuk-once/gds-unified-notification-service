@@ -3,6 +3,7 @@ import {
   ConfigurationService,
   GroupStoreDynamoRepository,
   HandlerDependencies,
+  iocGetCacheService,
   iocGetConfigurationService,
   iocGetGroupProcessingQueueService,
   iocGetGroupStoreDynamoRepository,
