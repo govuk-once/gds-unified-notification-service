@@ -70,11 +70,17 @@ export class UNSCognitoConstruct extends Construct {
       supportedIdentityProviders: ['COGNITO'],
     });
 
-    new CfnUserPoolUICustomizationAttachment(this, config.utils.constructNamingHelper('portal', 'uiCustomization'), {
-      userPoolId: this.userPool.ref,
-      clientId: this.userPoolClient.ref,
-      css: readFileSync(props.cssPath, 'utf8'),
-    });
+    const uiCustomization = new CfnUserPoolUICustomizationAttachment(
+      this,
+      config.utils.constructNamingHelper('portal', 'uiCustomization'),
+      {
+        userPoolId: this.userPool.ref,
+        clientId: this.userPoolClient.ref,
+        css: readFileSync(props.cssPath, 'utf8'),
+      }
+    );
+    // Domain must be Active before the UI customization can be attached
+    uiCustomization.addDependency(cognitoDomain);
 
     const region = Stack.of(this).region;
     this.domainBaseUrl = `https://${cognitoDomain.ref}.auth.${region}.amazoncognito.com`;
