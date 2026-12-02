@@ -29,7 +29,7 @@ export class UNSPSOResource extends Construct {
   public readonly queues: {
     incoming: UNSQueueConstruct;
     processing: UNSQueueConstruct;
-    groupProcessing?: UNSQueueConstruct;
+    groupProcessing: UNSQueueConstruct;
     dispatch: UNSQueueConstruct;
     analytics: UNSQueueConstruct;
   };
@@ -40,13 +40,12 @@ export class UNSPSOResource extends Construct {
       getNotificationStatus: UNSLambdaConstruct;
       getCampaignStatus: UNSLambdaConstruct;
       postMessage: UNSLambdaConstruct;
-      // Feature flagged
-      postGroupMessage?: UNSLambdaConstruct;
+      postGroupMessage: UNSLambdaConstruct;
     };
     sqs: {
       validation: UNSLambdaConstruct;
       processing: UNSLambdaConstruct;
-      groupProcessingWorker?: UNSLambdaConstruct;
+      groupProcessingWorker: UNSLambdaConstruct;
       dispatch: UNSLambdaConstruct;
       analytics: UNSLambdaConstruct;
     };
@@ -55,6 +54,8 @@ export class UNSPSOResource extends Construct {
     };
   };
   public readonly gateway: UNSAPIGatewayGateway;
+
+  public readonly analyticsExportLogGroupName: string;
 
   public readonly dashboards: {
     service: Dashboard;
@@ -112,19 +113,17 @@ export class UNSPSOResource extends Construct {
           maxRetries: 3,
         },
       }),
-      groupProcessing: config.featureFlag.groups
-        ? new UNSQueueConstruct(this, config, {
-            name: ['groupprocessing'],
-            tags: {},
-            messageRetentionSeconds: Duration.days(7).toSeconds(),
-            resources: {
-              kmsKey: refs.kms,
-            },
-            deadLetterQueue: {
-              maxRetries: 3,
-            },
-          })
-        : undefined,
+      groupProcessing: new UNSQueueConstruct(this, config, {
+        name: ['groupprocessing'],
+        tags: {},
+        messageRetentionSeconds: Duration.days(7).toSeconds(),
+        resources: {
+          kmsKey: refs.kms,
+        },
+        deadLetterQueue: {
+          maxRetries: 3,
+        },
+      }),
       dispatch: new UNSQueueConstruct(this, config, {
         name: ['dispatch'],
         tags: {},
@@ -401,25 +400,22 @@ export class UNSPSOResource extends Construct {
       },
     });
 
-    let postGroupMessage: UNSLambdaConstruct | undefined = undefined;
-    if (config.featureFlag.groups && refs.dynamodb.groupStore && this.queues.groupProcessing) {
-      postGroupMessage = new UNSLambdaConstruct(this, config, {
-        ...baseHTTP(`postGroupMessage`),
-        environment: {},
-        resources: {
-          kms: refs.kms,
-          vpc: basePrivateVPC,
+    const postGroupMessage = new UNSLambdaConstruct(this, config, {
+      ...baseHTTP(`postGroupMessage`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+        vpc: basePrivateVPC,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [this.queues.groupProcessing.queue.queueArn],
+        dynamodb: {
+          messages: refs.dynamodb.groupStore.permissions.readOnly,
         },
-        iam: {
-          ssmNamespaces: [config.namespace],
-          sqsSend: [this.queues.groupProcessing.queue.queueArn],
-          dynamodb: {
-            messages: refs.dynamodb.groupStore.permissions.readOnly,
-          },
-          elasticache: refs.elasticache.arns,
-        },
-      });
-    }
+        elasticache: refs.elasticache.arns,
+      },
+    });
 
     const validation = new UNSLambdaConstruct(this, config, {
       ...baseSQS(`validation`),
@@ -466,33 +462,30 @@ export class UNSPSOResource extends Construct {
     });
     applyExposureTag(processing, 'Internal');
 
-    const groupProcessingWorker =
-      config.featureFlag.groups && this.queues.groupProcessing && refs.dynamodb.groupStore
-        ? new UNSLambdaConstruct(this, config, {
-            ...baseSQS(`groupProcessingWorker`),
-            environment: {},
-            resources: {
-              kms: refs.kms,
-              dlq: this.queues.groupProcessing.dlq,
-              vpc: basePrivateVPC,
-            },
-            iam: {
-              ssmNamespaces: [config.namespace],
-              sqsSend: [
-                this.queues.groupProcessing.queue.queueArn,
-                this.queues.dispatch.queue.queueArn,
-                this.queues.analytics.queue.queueArn,
-              ],
-              dynamodb: {
-                messages: refs.dynamodb.messages.permissions.readAndWrite,
-              },
-              elasticache: refs.elasticache.arns,
-            },
-            triggers: {
-              queues: [this.queues.groupProcessing.queue],
-            },
-          })
-        : undefined;
+    const groupProcessingWorker = new UNSLambdaConstruct(this, config, {
+      ...baseSQS(`groupProcessingWorker`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+        dlq: this.queues.groupProcessing.dlq,
+        vpc: basePrivateVPC,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [
+          this.queues.groupProcessing.queue.queueArn,
+          this.queues.dispatch.queue.queueArn,
+          this.queues.analytics.queue.queueArn,
+        ],
+        dynamodb: {
+          messages: refs.dynamodb.messages.permissions.readAndWrite,
+        },
+        elasticache: refs.elasticache.arns,
+      },
+      triggers: {
+        queues: [this.queues.groupProcessing.queue],
+      },
+    });
 
     const dispatch = new UNSLambdaConstruct(this, config, {
       ...baseSQS(`dispatch`),
@@ -643,13 +636,11 @@ export class UNSPSOResource extends Construct {
     applyExposureTag(this.gateway, 'Perimeter');
     applyExposureTag(this.gateway.waf, 'Perimeter');
 
-    if (this.lambdas.http.postGroupMessage) {
-      this.gateway = this.gateway.POST(
-        `postGroupMessage`,
-        `/v1/send-to-group`,
-        this.lambdas.http.postGroupMessage.integration
-      );
-    }
+    this.gateway = this.gateway.POST(
+      `postGroupMessage`,
+      `/v1/send-to-group`,
+      this.lambdas.http.postGroupMessage.integration
+    );
 
     for (const dependency of props.mtls.dependencies ?? []) {
       this.gateway.node.addDependency(dependency);
@@ -692,11 +683,7 @@ export class UNSPSOResource extends Construct {
 
       // SQS Queue refs
       [SSMParameters.Queue.Processing.Url.Path]: this.queues.processing.queue.queueUrl,
-      ...(config.featureFlag.groups && this.queues.groupProcessing?.queue.queueUrl
-        ? {
-            [SSMParameters.Queue.GroupProcessing.Url.Path]: this.queues.groupProcessing?.queue.queueUrl,
-          }
-        : {}),
+      [SSMParameters.Queue.GroupProcessing.Url.Path]: this.queues.groupProcessing.queue.queueUrl,
       [SSMParameters.Queue.Dispatch.Url.Path]: this.queues.dispatch.queue.queueUrl,
 
       // BigQuery Analytics export

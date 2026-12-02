@@ -23,9 +23,8 @@ export class UNSFlexResource extends Construct {
       getNotificationById: UNSLambdaConstruct;
       patchNotification: UNSLambdaConstruct;
       deleteNotification: UNSLambdaConstruct;
-      // Feature flagged
-      getGroups?: UNSLambdaConstruct;
-      modifyGroups?: UNSLambdaConstruct;
+      getGroups: UNSLambdaConstruct;
+      modifyGroups: UNSLambdaConstruct;
     };
   };
 
@@ -131,42 +130,36 @@ export class UNSFlexResource extends Construct {
     });
 
     // GET /v1/groups
-    const getGroups =
-      config.featureFlag.groups && refs.dynamodb.groupStore
-        ? new UNSLambdaConstruct(this, config, {
-            ...baseHTTP(`getGroups`),
-            environment: {},
-            resources: {
-              kms: refs.kms,
-            },
-            iam: {
-              ssmNamespaces: [config.namespace],
-              sqsSend: [],
-              dynamodb: {
-                groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
-              },
-            },
-          })
-        : undefined;
+    const getGroups = new UNSLambdaConstruct(this, config, {
+      ...baseHTTP(`getGroups`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [],
+        dynamodb: {
+          groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
+        },
+      },
+    });
 
     // POST /v1/groups
-    const modifyGroups =
-      config.featureFlag.groups && refs.dynamodb.groupStore
-        ? new UNSLambdaConstruct(this, config, {
-            ...baseHTTP(`modifyGroups`),
-            environment: {},
-            resources: {
-              kms: refs.kms,
-            },
-            iam: {
-              ssmNamespaces: [config.namespace],
-              sqsSend: [],
-              dynamodb: {
-                groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
-              },
-            },
-          })
-        : undefined;
+    const modifyGroups = new UNSLambdaConstruct(this, config, {
+      ...baseHTTP(`modifyGroups`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [],
+        dynamodb: {
+          groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
+        },
+      },
+    });
 
     this.lambdas = {
       http: {
@@ -272,12 +265,8 @@ export class UNSFlexResource extends Construct {
           '/notifications/{notificationID}',
           this.lambdas.http.deleteNotification.integration
         );
-      if (this.lambdas.http.getGroups) {
-        gateway.GET(`getGroups`, `/v1/groups`, this.lambdas.http.getGroups.integration);
-      }
-      if (this.lambdas.http.modifyGroups) {
-        gateway.POST(`modify`, `/v1/groups`, this.lambdas.http.modifyGroups.integration);
-      }
+      gateway.GET(`getGroups`, `/v1/groups`, this.lambdas.http.getGroups.integration);
+      gateway.POST(`modify`, `/v1/groups`, this.lambdas.http.modifyGroups.integration);
     }
 
     //// =====================================================

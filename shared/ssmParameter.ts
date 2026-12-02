@@ -56,8 +56,6 @@ const SSMParameters = {
       },
     },
     FeatureFlags: {
-      ChannelControls: staticParam('config/featureFlag/channelControls', 'boolean', 'false'),
-      DeepLinkUrl: staticParam('config/featureFlag/deeplinkUrl', 'boolean', 'false'),
       MessageRetention: staticParam('config/featureFlag/messageRetention', 'boolean', 'false'),
     },
     UDP: {
@@ -88,7 +86,7 @@ const SSMParameters = {
     DeeplinkTemplate: staticParam(
       'notification/deeplinkTemplate',
       'string',
-      'govuk://app.gov.uk/notificationcentre/detail?id:{id}'
+      'govuk://app.gov.uk/notificationcentre/detail?id={id}'
     ),
   },
   Group: {

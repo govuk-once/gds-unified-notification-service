@@ -199,8 +199,6 @@ export const ServiceSpies = async (
     clientMocks.cloudWatchLogsClientMock
   )) as Mocked<AnalyticsLogService>;
   const validationServiceMock = new ValidationService(contentValidationServiceMock, {
-    channelControls: true,
-    deeplinkUrl: true,
     messageRetention: true,
   }) as Mocked<ValidationService>;
 
