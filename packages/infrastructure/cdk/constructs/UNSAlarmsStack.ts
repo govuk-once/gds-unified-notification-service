@@ -10,6 +10,8 @@ import { UNSPerformanceAlarmsConstructs } from '@infra/cdk/constructs/alarmsCons
 import { UNSWAFAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSWAFAlarmsConstructs';
 import { UNSSecurityAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSSecurityAlarmsConstruct';
 import { UNSResourceContract } from '@infra/cdk/constructs/UNSResourceContract';
+import { UNSAnalyticsExport } from '@infra/cdk/constructs/dashboards/UNSAnalyticsExport';
+import { UNSFlexGroupsTravelActions } from '@infra/cdk/constructs/dashboards/UNSFlexGroupsTravelActions';
 import { UNSPSOFlow } from '@infra/cdk/constructs/dashboards/UNSPSOFlow';
 import { UNSPSOGroupFlow } from '@infra/cdk/constructs/dashboards/UNSPSOGroupsFlow';
 import { UNSPSOUtilization } from '@infra/cdk/constructs/dashboards/UNSPSOUtilization';
@@ -160,6 +162,18 @@ export class UNSAlarmsStack extends Stack {
       new UNSPSOGroupFlow(this, 'pso-group-flow-dashboards', config, {
         postGroupMessageLogGroupName: resources.pso.logGroupNames.postGroupMessage,
         groupProcessingWorkerLogGroupName: resources.pso.logGroupNames.groupProcessingWorker,
+      });
+    }
+
+    if (resources.flex.logGroupNames.modifyGroups !== undefined) {
+      new UNSFlexGroupsTravelActions(this, 'flex-groups-travel-actions-dashboards', config, {
+        modifyGroupsLogGroupName: resources.flex.logGroupNames.modifyGroups,
+      });
+    }
+
+    if (resources.pso.logGroupNames.analyticsExport !== undefined) {
+      new UNSAnalyticsExport(this, 'analytics-export-dashboards', config, {
+        analyticsExportLogGroupName: resources.pso.logGroupNames.analyticsExport,
       });
     }
   }

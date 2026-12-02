@@ -157,6 +157,7 @@ export class UNSPSOResource extends Construct {
       encryptionKey: refs.kms,
       removalPolicy: config.removalPolicy,
     });
+    this.analyticsExportLogGroupName = analyticsExportLogGroup.logGroupName;
 
     // //// =====================================================
     // // S3 Buckets
