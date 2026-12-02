@@ -1,17 +1,19 @@
 import { iocGetCampaignsDynamoRepository } from '@common/ioc';
+import { NotificationDispatchedStateEnum, NotificationStateEnum } from '@common/models';
 import { GetCampaignStatusResponse } from '@common/models/interfaces';
 
 import { FetchErrorResponse } from '@common/services/FetchService';
-import { ICampaignRecord } from '@common/repositories';
-import { NotificationProcessingStateEnum } from '@common/models';
+import { CampaignsDynamoRepository, ICampaignRecord } from '@common/repositories';
 import { e2eUUID } from '@test/e2e/helpers/uuid';
+import { getNotificationByID } from '@test/e2e/helpers/notification';
 import { waitFor } from '@test/e2e/helpers/waitFor';
 import CustomWorld from '@test/e2e/support/world';
+import { expect } from 'vitest';
 
 export const TEST_ORG_ID = 'UNS';
 
 // Use to generate unique campaignIDs to avoid collision between different scenarios
-export const generateTestCampaignID = () => `E2E-CampaignTest-${new Date().toISOString()}-${e2eUUID('camp')}`;
+export const generateTestCampaignID = () => `E2E-CampaignTest-${new Date().toISOString()}-${e2eUUID()}`;
 
 export const createCampaign = async (campaignRecord: ICampaignRecord) => {
   const campaignRepository = await iocGetCampaignsDynamoRepository();
@@ -30,7 +32,7 @@ export const deleteCampaign = async (compositeID: string) => {
 export const waitForCampaignInDynamo = async (
   compositeID: string,
   expectedCount: number,
-  states: NotificationProcessingStateEnum[]
+  states: NotificationStateEnum[]
 ) => {
   const campaignRepository = await iocGetCampaignsDynamoRepository();
   await waitFor(
@@ -44,10 +46,52 @@ export const waitForCampaignInDynamo = async (
         }
       }
     },
-    2800,
+    28000,
     2000,
     `campaign ${compositeID} in DynamoDB`
   );
+};
+
+export const addNotificationStatusAssertions = async (
+  world: CustomWorld,
+  notificationID: string,
+  status: NotificationDispatchedStateEnum
+) => {
+  const notification = await getNotificationByID(notificationID);
+  if (!notification) {
+    throw new Error(`Notification ${notificationID} was not found in DynamoDB`);
+  }
+
+  // Builds the compositeID using the notification's OrganisationID, DepartmentID, and CampaignID
+  const campaignCompositeID = notification.CampaignID
+    ? CampaignsDynamoRepository.buildCompositeID(
+        notification.OrganisationID,
+        notification.DepartmentID,
+        notification.CampaignID
+      )
+    : undefined;
+
+  // Asserts the campaign record and cleans up the campaign
+  if (campaignCompositeID) {
+    world.assertions.push(() => waitForCampaignInDynamo(campaignCompositeID, 1, [status]));
+    world.cleanups.push(async () => {
+      await waitForCampaignInDynamo(campaignCompositeID, 1, [status]);
+      await deleteCampaign(campaignCompositeID);
+    });
+  }
+
+  // Asserts the notification record has the expects status in its Events array
+  world.assertions.push(async () => {
+    await waitFor(
+      async () => {
+        const persistedNotification = await getNotificationByID(notificationID);
+        expect(persistedNotification?.Events.some((event) => event.Event === status)).toBe(true);
+      },
+      28000,
+      2000,
+      `notification ${notificationID} to record ${status}`
+    );
+  });
 };
 
 export interface CampaignCheck {

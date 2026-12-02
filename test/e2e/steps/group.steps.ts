@@ -19,7 +19,7 @@ const uniqueNamespace = (namespace: string, pushID: string) =>
 // ──────────────────────────────────────────────────
 
 Given('I have joined the following groups:', async function (this: CustomWorld, table: DataTable) {
-  this.pushID = e2eUUID('group');
+  this.pushID = e2eUUID();
   await clearSubscribedGroups(this);
 
   const groups: GroupEntry[] = table.hashes().map(({ Namespace, Group, Subgroup }) => ({
@@ -39,7 +39,7 @@ Given('I have joined the following groups:', async function (this: CustomWorld, 
 
 When('I attempt to get subscribed groups', async function (this: CustomWorld) {
   if (this.pushID === undefined) {
-    this.pushID = e2eUUID('group');
+    this.pushID = e2eUUID();
   }
   this.path = `/v1/groups${this.pushID ? `?pushID=${this.pushID}` : ''}`;
   await this.sendRequest('GET');
@@ -58,7 +58,7 @@ When('I attempt to get subscribed groups', async function (this: CustomWorld) {
 
 When('I send a single request to modify the following groups:', async function (this: CustomWorld, table: DataTable) {
   if (this.pushID === undefined) {
-    this.pushID = e2eUUID('group');
+    this.pushID = e2eUUID();
     await clearSubscribedGroups(this);
   }
   this.path = `/v1/groups?pushID=${this.pushID}`;

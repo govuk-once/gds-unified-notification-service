@@ -68,7 +68,7 @@ defineParameterType({
 When('I attempt to send a notification {MessageVariant}', async function (this: CustomWorld, variant: string) {
   this.expectedStatusCode = 202;
   this.path = '/send';
-  this.notificationID = e2eUUID('a0b1c');
+  this.notificationID = e2eUUID();
   this.campaignID = generateTestCampaignID() + variant;
   const payload = messageVariants[variant](this.notificationID) as Record<string, unknown>[];
 

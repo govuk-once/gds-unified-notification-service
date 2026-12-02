@@ -1,9 +1,10 @@
 /* eslint-disable vitest/no-standalone-expect */
 import { Given, When } from '@cucumber/cucumber';
-import { NotificationProcessingStateEnum } from '@common/models';
+import { NotificationDispatchedStateEnum, NotificationProcessingStateEnum } from '@common/models';
 import { GetNotificationResponseSchema, GetNotificationStatusResponse } from '@common/models/interfaces';
 import z from 'zod';
 import { iocGetNotificationDynamoRepository } from '@common/ioc';
+import { addNotificationStatusAssertions, generateTestCampaignID } from '@test/e2e/helpers/campaign';
 import { createNotification, deleteNotification } from '@test/e2e/helpers/notification';
 import { pushErrorAssertions } from '@test/e2e/helpers/errorAssertions';
 import { e2eUUID } from '@test/e2e/helpers/uuid';
@@ -17,19 +18,23 @@ import { expect } from 'vitest';
 // ──────────────────────────────────────────────────
 
 Given('a notification exists', async function (this: CustomWorld) {
-  this.pushID = e2eUUID('notif');
+  this.pushID = e2eUUID();
   this.notificationID = this.pushID;
 
-  const notification = mockIMessageRecord_E2E(this.notificationID, this.pushID);
+  const notification = {
+    ...mockIMessageRecord_E2E(this.notificationID, this.pushID),
+    CampaignID: generateTestCampaignID(),
+  };
+  this.campaignID = notification.CampaignID;
   await createNotification(this, notification);
   this.cleanups.push(() => deleteNotification(this));
 });
 
 Given('multiple notifications exist', async function (this: CustomWorld) {
-  this.pushID = e2eUUID('multi');
+  this.pushID = e2eUUID();
 
   // Give each notification a distinct dispatch time to test for ordering
-  const ids = [e2eUUID('new'), e2eUUID('mid'), e2eUUID('old')];
+  const ids = [e2eUUID(), e2eUUID(), e2eUUID()];
   const timestamps = ['2026-01-01T12:00:00.000Z', '2026-01-01T11:00:00.000Z', '2026-01-01T10:00:00.000Z'];
   const repo = await iocGetNotificationDynamoRepository();
 
@@ -46,7 +51,7 @@ Given('multiple notifications exist', async function (this: CustomWorld) {
 });
 
 Given('the notification does not exist', function (this: CustomWorld) {
-  this.notificationID = e2eUUID('noexs');
+  this.notificationID = e2eUUID();
 });
 
 // ──────────────────────────────────────────────────
@@ -57,6 +62,10 @@ When('I attempt to delete the notification', async function (this: CustomWorld) 
   this.expectedStatusCode = 204;
   this.path = `/notifications/${this.notificationID}?pushID=${this.pushID}`;
   await this.sendRequest('DELETE');
+
+  if (this.result?.status === 204) {
+    await addNotificationStatusAssertions(this, this.notificationID, NotificationDispatchedStateEnum.HIDDEN);
+  }
 });
 
 // ──────────────────────────────────────────────────
@@ -141,6 +150,9 @@ When('I attempt to update the notification status to {word}', async function (th
   this.expectedStatusCode = 202;
   this.path = `/notifications/${this.notificationID}/status?pushID=${this.pushID}`;
   await this.sendRequest('PATCH', { Status: status });
+  if (this.result?.status === 202) {
+    await addNotificationStatusAssertions(this, this.notificationID, status as NotificationDispatchedStateEnum);
+  }
   if (status === 'INVALID_STATUS') pushErrorAssertions(this, status);
 });
 

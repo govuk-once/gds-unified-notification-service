@@ -60,7 +60,7 @@ Given('my push ID is missing', function (this: CustomWorld) {
 });
 
 Given('the push ID belongs to another user', function (this: CustomWorld) {
-  this.pushID = e2eUUID('wrong');
+  this.pushID = e2eUUID();
 });
 
 Given('my MTLS certificate is missing', function (this: CustomWorld) {

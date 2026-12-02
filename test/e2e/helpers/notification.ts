@@ -22,6 +22,11 @@ export const getNotificationsByExternalPushID = async (pushID: string) => {
   return notificationsRepository.getProcessedMessages(pushID);
 };
 
+export const getNotificationByID = async (notificationID: string) => {
+  const notificationsRepository = await iocGetNotificationDynamoRepository();
+  return notificationsRepository.getRecord(notificationID);
+};
+
 export const deleteNotificationsByCampaign = async (pushIDs: string[], campaignID: string) => {
   for (const pushID of pushIDs) {
     const notifications = await getNotificationsByExternalPushID(pushID);
