@@ -234,7 +234,7 @@ No sort key, no GSIs, no TTL.
 
 ### `groupStore`
 
-Group membership store. One item per (group, user) pair. Only created when the `featureFlag.groups` CDK config flag is enabled.
+Group membership store. One item per (group, user) pair.
 
 #### Keys & Indexes
 
