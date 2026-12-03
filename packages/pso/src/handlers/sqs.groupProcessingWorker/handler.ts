@@ -2,7 +2,6 @@ import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import {
   HandlerDependencies,
   iocGetAnalyticsService,
-  iocGetCacheService,
   iocGetConfigurationService,
   iocGetDispatchQueueService,
   iocGetNotificationDynamoRepository,
@@ -182,7 +181,6 @@ export class GroupProcessingWorker extends BatchQueueOperation<
 // IoC
 export const handler = new GroupProcessingWorker(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
   analyticsService: iocGetAnalyticsService(),
-  cacheService: iocGetCacheService(),
   dispatchQueue: iocGetDispatchQueueService(),
   notificationsRepository: iocGetNotificationDynamoRepository(),
 })).handler();
