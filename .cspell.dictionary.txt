@@ -20,7 +20,6 @@ deeplink
 DEPO
 dept
 dispatchfailureratehigh
-mfas
 dlqs
 dvla
 DVSA
@@ -45,6 +44,7 @@ lambda
 lmdb
 loggroup
 LRANGE
+mfas
 middy
 miscalibrated
 mtls
@@ -86,6 +86,8 @@ ssmjson
 tflint
 tfstate
 timebound
+tolower
+toupper
 tradeoff
 tradeoffs
 treeify
