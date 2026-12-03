@@ -138,7 +138,7 @@ export class PostGroupMessage extends APIHandler<
         ValidatedDateTime: new Date().toISOString(),
       }));
 
-      this.observability.logger.debug('Requeuing validated group message to group process queue.', {
+      this.observability.logger.debug('Enqueuing validated group messages to group process queue.', {
         GroupNotificationID: message.GroupNotificationID,
         usersInGroup: pushIds.length,
         chunks: batch.length,
