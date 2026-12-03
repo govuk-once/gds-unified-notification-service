@@ -77,7 +77,7 @@ Before processing a batch, each SQS stage checks `config/common/enabled` and the
 | --- | --- | --- |
 | `content/allowed/protocols` | `govuk:,https:` | URL protocols allowed inside `MessageBody` |
 | `content/allowed/urlHostnames` | `*.gov.uk` | Hostnames allowed inside `MessageBody` |
-| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id:{id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
+| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id={id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
 
 ### Groups
 
