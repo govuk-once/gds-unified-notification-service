@@ -116,8 +116,6 @@ The newer message fields are gated twice:
 
 | Runtime flag | When `false` | When `true` |
 | --- | --- | --- |
-| `deeplinkUrl` | A request with `DeeplinkURL` is rejected (400 `unexpected DeeplinkURL`). Dispatch drops any `DeeplinkURL` and uses the template | `DeeplinkURL` is validated against the organisation's [deeplink allow-list](#deeplink-allow-list) and sent to the provider |
-| `channelControls` | A request with `Channel` is rejected (400 `unexpected Channel`). Dispatch drops `Channel` | `Channel` must be in the organisation's [allowed channels](#channels) |
 | `messageRetention` | A request with `ExpiresInDays` is rejected (400 `unexpected ExpiresInDays`) | `ExpiresInDays` is validated against the organisation's [retention window](#message-retention) |
 | `additionalIdempotencyCheck` | `postMessage` skips the extra lookup for existing notification records | Before processing, `postMessage` checks whether each `NotificationID` already exists; existing IDs are rejected with `409 Conflict` |
 
