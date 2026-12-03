@@ -77,7 +77,7 @@ Before processing a batch, each SQS stage checks `config/common/enabled` and the
 | --- | --- | --- |
 | `content/allowed/protocols` | `govuk:,https:` | URL protocols allowed inside `MessageBody` |
 | `content/allowed/urlHostnames` | `*.gov.uk` | Hostnames allowed inside `MessageBody` |
-| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id:{id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
+| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id={id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
 
 ### Groups
 
@@ -106,22 +106,20 @@ These are read at **synth time**. `UNSCommon` only creates the Chatbot subscript
 
 ## Feature flags
 
-The newer message fields are gated twice:
+Deploy-time flags (`config.featureFlag` in [`config.ts`](/packages/infrastructure/cdk/config.ts)):
 
-1. **Deploy-time (`config.featureFlag`)**: `groups`, `deeplinkUrl`, `messageRetention` and `channelControls` are all `env !== 'prod'`.
-   - `groups` controls whether the group resources are **deployed** at all: the GroupStore table, `groupprocessing` queue, `postGroupMessage`, `groupProcessingWorker`, the Flex group routes and the group dashboard.
-   - The other three set the **default value** that `cdk.predeploy.ssm.ts` gives the matching SSM flag when it first creates it.
-2. **Runtime SSM flags**: `config/featureFlag/deeplinkUrl`, `config/featureFlag/channelControls`, `config/featureFlag/messageRetention`. These come out as `false` in production and `true` elsewhere. Because predeploy never overwrites an existing value, a flag flipped by hand stays flipped.
+| Flag | What it controls |
+| --- | --- |
+| `adminPortal` | Whether admin portal resources are deployed (`env !== 'prod'`) |
+| `messageRetention` | The default value `cdk.predeploy.ssm.ts` writes for `config/featureFlag/messageRetention` when first creating it (`env !== 'prod'`) |
+
+Runtime SSM flag: `config/featureFlag/messageRetention` — `false` in production, `true` elsewhere. Because predeploy never overwrites an existing value, a flag flipped by hand stays flipped.
 
 | Runtime flag | When `false` | When `true` |
 | --- | --- | --- |
-| `deeplinkUrl` | A request with `DeeplinkURL` is rejected (400 `unexpected DeeplinkURL`). Dispatch drops any `DeeplinkURL` and uses the template | `DeeplinkURL` is validated against the organisation's [deeplink allow-list](#deeplink-allow-list) and sent to the provider |
-| `channelControls` | A request with `Channel` is rejected (400 `unexpected Channel`). Dispatch drops `Channel` | `Channel` must be in the organisation's [allowed channels](#channels) |
 | `messageRetention` | A request with `ExpiresInDays` is rejected (400 `unexpected ExpiresInDays`) | `ExpiresInDays` is validated against the organisation's [retention window](#message-retention) |
 
-Request-side enforcement is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`. Dispatch-side stripping is in [`sqs.dispatch`](/packages/pso/src/handlers/sqs.dispatch/handler.ts).
-
-> Flipping a flag off while messages are in flight is safe: dispatch strips the gated fields rather than failing.
+Request-side enforcement is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`.
 
 ---
 

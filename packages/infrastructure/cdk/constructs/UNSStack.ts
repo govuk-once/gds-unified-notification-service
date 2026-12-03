@@ -81,6 +81,7 @@ export class UNSStack extends Stack {
           dispatch: this.pso.lambdas.sqs.dispatch.logGroup.logGroupName,
           postGroupMessage: this.pso.lambdas.http.postGroupMessage?.logGroup.logGroupName,
           groupProcessingWorker: this.pso.lambdas.sqs.groupProcessingWorker?.logGroup.logGroupName,
+          analyticsExport: this.pso.analyticsExportLogGroupName,
         },
         lambdaFunctionNames: {
           mtlsCertificateRevocationAuthorizer:
@@ -108,6 +109,9 @@ export class UNSStack extends Stack {
           deleteNotification: this.flex.lambdas.http.deleteNotification.lambdaRef(),
           getGroups: this.flex.lambdas.http.getGroups?.lambdaRef(),
           modifyGroups: this.flex.lambdas.http.modifyGroups?.lambdaRef(),
+        },
+        logGroupNames: {
+          modifyGroups: this.flex.lambdas.http.modifyGroups?.logGroup.logGroupName,
         },
       },
     };

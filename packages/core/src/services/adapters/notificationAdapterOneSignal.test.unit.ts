@@ -242,6 +242,33 @@ describe('NotificationAdapterOneSignal', async () => {
       );
     });
 
+    it('should warn and add DISPATCHED_WITH_WARNINGS when errors is an object with invalid_aliases (disabled subscriptions)', async () => {
+      // Arrange
+      const invalidAliasesResponse = {
+        status: 200,
+        body: {
+          id: '',
+          errors: {
+            invalid_aliases: {
+              external_id: [request.ExternalUserID],
+            },
+            invalid_player_ids: [],
+          },
+        },
+      };
+      postMock.mockResolvedValueOnce(invalidAliasesResponse);
+      const req = { ...request, ConsentStatus: 'opted_in' };
+      // Act
+      const result = await instance.send(req);
+      // Assert
+      expect(result.additionalStatuses).toContain(NotificationStateEnum.DISPATCHED_WITH_WARNINGS);
+      expect(observabilityMocks.logger.warn).toHaveBeenCalledWith('OneSignal Subscriptions - no active subscriptions', {
+        NotificationID: req.NotificationID,
+        ConsentStatus: req.ConsentStatus,
+        ExternalUserID: req.ExternalUserID,
+      });
+    });
+
     it('should throw NoDispatchIdFound when the fetch call responds with a 404', async () => {
       // Arrange
       const fetchError = new FetchErrorResponse({ path: '/notification', method: 'POST', status: 404 });
@@ -266,6 +293,18 @@ describe('NotificationAdapterOneSignal', async () => {
 
       // Assert
       await expect(result).rejects.toThrow(new DispatchAdapterError([fetchError.message]));
+    });
+
+    it('should record an error metric when the underlying fetch call fails', async () => {
+      // Arrange
+      const fetchError = new FetchErrorResponse({ path: '/notification', method: 'POST', status: 500 });
+      postMock.mockRejectedValueOnce(fetchError);
+
+      // Act
+      await instance.send(request).catch(() => {});
+
+      // Assert
+      expect(observabilityMocks.recordProviderHttpMetric).toHaveBeenCalledWith(ProviderDimension.ONESIGNAL, 'error');
     });
   });
 });
