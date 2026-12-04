@@ -129,6 +129,10 @@ export const config = {
       account: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Flex.Account.Path}`, null),
       vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Vpce.Path}`, []),
     },
+    flexEvo: {
+      account: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Flex.Evo.Account.Path}`, null),
+      vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Evo.Vpce.Path}`, []),
+    },
     udp: {
       sm: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Config.UDP.SM.Path}`, null),
       kms: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Config.UDP.KMS.Path}`, null),
@@ -158,6 +162,7 @@ export const config = {
   featureFlag: {
     adminPortal: env !== 'prod',
     messageRetention: env !== 'prod',
+    flexEvo: env === 'dev',
   },
 
   // VPC
