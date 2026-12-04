@@ -15,7 +15,12 @@
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
-    "lib": ["ESNext.Error", "es2022"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "lib": [
+      "ESNext.Error",
+      "es2022"
+    ],
     "sourceMap": true,
     "outDir": "./dist",
     "incremental": true,
@@ -25,27 +30,65 @@
     "strictBindCallApply": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
-    "types": ["node", "vitest/globals"],
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
     "baseUrl": "./",
     "ignoreDeprecations": "6.0",
     "paths": {
-      "@common/*": ["./packages/core/src/*"],
-      "@common": ["./packages/core/src"],
-      "@pso/*": ["./packages/pso/src/*"],
-      "@pso": ["./packages/pso/src"],
-      "@flex/*": ["./packages/flex/src/*"],
-      "@flex": ["./packages/flex/src"],
-      "@shared/*": ["./shared/*"],
-      "@shared": ["./shared"],
-      "@test/*": ["./test/*"],
-      "@test": ["./test"],
-      "@portal-backend/*": ["./packages/portal-backend/src/*"],
-      "@portal-backend": ["./packages/portal-backend/src"],
-      "@portal-frontend/*": ["./packages/portal-frontend/src/*"],
-      "@portal-frontend": ["./packages/portal-frontend/src"],
-      "@infra/*": ["./packages/infrastructure/*"],
-      "@infra": ["./packages/infrastructure"]
+      "@common/*": [
+        "./packages/core/src/*"
+      ],
+      "@common": [
+        "./packages/core/src"
+      ],
+      "@pso/*": [
+        "./packages/pso/src/*"
+      ],
+      "@pso": [
+        "./packages/pso/src"
+      ],
+      "@flex/*": [
+        "./packages/flex/src/*"
+      ],
+      "@flex": [
+        "./packages/flex/src"
+      ],
+      "@shared/*": [
+        "./shared/*"
+      ],
+      "@shared": [
+        "./shared"
+      ],
+      "@test/*": [
+        "./test/*"
+      ],
+      "@test": [
+        "./test"
+      ],
+      "@portal-backend/*": [
+        "./packages/portal-backend/src/*"
+      ],
+      "@portal-backend": [
+        "./packages/portal-backend/src"
+      ],
+      "@portal-frontend/*": [
+        "packages/portal-frontendx/src/*"
+      ],
+      "@portal-frontend": [
+        "packages/portal-frontendx/src"
+      ],
+      "@infra/*": [
+        "./packages/infrastructure/*"
+      ],
+      "@infra": [
+        "./packages/infrastructure"
+      ]
     }
   },
-  "exclude": ["node_modules", "eslint.config.ts"]
+  "exclude": [
+    "node_modules",
+    "eslint.config.ts"
+  ]
 }
