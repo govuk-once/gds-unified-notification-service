@@ -7,7 +7,7 @@ import { UNSSMWriterProvider } from '@infra/cdk/constructs/customResourceFnsCons
 import { UNSCommon } from '@infra/cdk/constructs/UNSCommon';
 import { UNSOrganisationsCommon } from '@infra/cdk/constructs/UNSOrganisations';
 import { getConsumers } from '@infra/cdk/consumers/consumers';
-import { applyCheckovSkipsRecursive, applyCheckovSkipsS3Bucket } from '@infra/cdk/utils/applyCheckovSkip';
+import { applyCheckovSkipsS3Bucket } from '@infra/cdk/utils/applyCheckovSkip';
 import { applyDataProtectionTag } from '@infra/cdk/utils/applyDataProtectionTag';
 import { applyExposureTag } from '@infra/cdk/utils/applyExposureTag';
 import { applyPiiTag } from '@infra/cdk/utils/applyPiiTag';
@@ -23,6 +23,10 @@ import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3'
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { StandardServiceDashboardFactory } from 'once-platform-constructs';
+
+// Each groupprocessing record is a whole chunk of pushIDs, so the worker needs longer than the 30s default
+// TODO: 120s is an estimate. Tune this and Group.Dispatch.ChunkSize from measured worker durations in a real environment
+const groupProcessingWorkerTimeoutSeconds = 120;
 
 export class UNSPSOResource extends Construct {
   public readonly serviceName = 'pso';
@@ -117,6 +121,10 @@ export class UNSPSOResource extends Construct {
         name: ['groupprocessing'],
         tags: {},
         messageRetentionSeconds: Duration.days(7).toSeconds(),
+        // Each message carries a chunk of pushIDs (Group.Dispatch.ChunkSize), so needs the SQS maximum of 256 KiB
+        maxMessageSizeBytes: 262144,
+        // At least 6x the groupProcessingWorker timeout
+        visibilityTimeoutSeconds: groupProcessingWorkerTimeoutSeconds * 6,
         resources: {
           kmsKey: refs.kms,
         },
@@ -400,7 +408,6 @@ export class UNSPSOResource extends Construct {
       environment: {},
       resources: {
         kms: refs.kms,
-        vpc: basePrivateVPC,
       },
       iam: {
         ssmNamespaces: [config.namespace],
@@ -408,7 +415,6 @@ export class UNSPSOResource extends Construct {
         dynamodb: {
           messages: refs.dynamodb.groupStore.permissions.readOnly,
         },
-        elasticache: refs.elasticache.arns,
       },
     });
 
@@ -459,6 +465,7 @@ export class UNSPSOResource extends Construct {
 
     const groupProcessingWorker = new UNSLambdaConstruct(this, config, {
       ...baseSQS(`groupProcessingWorker`),
+      timeoutSeconds: groupProcessingWorkerTimeoutSeconds,
       environment: {},
       resources: {
         kms: refs.kms,
@@ -479,6 +486,8 @@ export class UNSPSOResource extends Construct {
       },
       triggers: {
         queues: [this.queues.groupProcessing.queue],
+        // Each record is a chunk of up to Group.Dispatch.ChunkSize pushIDs
+        queueBatchSize: 1,
       },
     });
 
