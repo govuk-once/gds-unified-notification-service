@@ -62,6 +62,7 @@ export interface UNSAPIGatewayGatewayProps {
   readonly description: string;
   readonly type: 'MTLS' | 'PRIVATE' | 'PUBLIC';
   readonly domain?: string;
+  readonly disableCustomDomain?: boolean;
   readonly authorizer?: IAuthorizer;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
@@ -155,9 +156,10 @@ export class UNSAPIGatewayGateway extends Construct {
       : null;
 
     // Prepare domain config
+    const disableCustomDomain = props.disableCustomDomain ?? false;
     const domainConfig: { domainName?: DomainNameOptions; disableExecuteApiEndpoint: boolean } = {
       domainName:
-        fullDomain && certificate && rootDomain
+        !disableCustomDomain && fullDomain && certificate && rootDomain
           ? {
               domainName: fullDomain,
               certificate: certificate,
@@ -166,7 +168,7 @@ export class UNSAPIGatewayGateway extends Construct {
               endpointAccessMode: EndpointAccessMode.STRICT,
             }
           : undefined,
-      disableExecuteApiEndpoint: fullDomain && certificate && rootDomain ? true : false,
+      disableExecuteApiEndpoint: !disableCustomDomain && fullDomain && certificate && rootDomain ? true : false,
     };
 
     return {

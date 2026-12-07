@@ -64,6 +64,7 @@ export class UNSAdminPortalStack extends Stack {
       name: [`portal`],
       description: `API Gateway for Admin Portal`,
       domain: 'portal',
+      disableCustomDomain: true,
       originHeaderSecret,
       resources: { kms },
       basePath: '/api',

@@ -8,14 +8,12 @@ import {
   Distribution,
   HeadersFrameOption,
   HeadersReferrerPolicy,
-  OriginRequestHeaderBehavior,
   OriginRequestPolicy,
-  OriginRequestQueryStringBehavior,
   PriceClass,
   ResponseHeadersPolicy,
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
-import { HttpOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { RestApiOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { IKey } from 'aws-cdk-lib/aws-kms';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
@@ -101,13 +99,6 @@ export class UNSCloudFrontConstruct extends Construct {
     const { namingHelper } = config.utils;
     const index = this.behaviorIndex++;
 
-    // Preserve the viewer Host header for API Gateway's custom-domain mapping.
-    const originRequestPolicy = new OriginRequestPolicy(this, `originRequestPolicy-${index}`, {
-      originRequestPolicyName: namingHelper(...this.name, `api-headers-${index}`),
-      headerBehavior: OriginRequestHeaderBehavior.all(),
-      queryStringBehavior: OriginRequestQueryStringBehavior.all(),
-    });
-
     // Add browser security headers to every response.
     const responseHeadersPolicy = new ResponseHeadersPolicy(this, `responseHeaderPolicy-${index}`, {
       responseHeadersPolicyName: namingHelper(...this.name, `response-headers-${index}`),
@@ -133,7 +124,7 @@ export class UNSCloudFrontConstruct extends Construct {
       cachePolicy: CachePolicy.CACHING_DISABLED,
       compress: false,
       smoothStreaming: false,
-      originRequestPolicy,
+      originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
       responseHeadersPolicy,
     };
   }
@@ -146,7 +137,7 @@ export class UNSCloudFrontConstruct extends Construct {
 
     // Creates a default behaviour for the CF distribution (Catch All)
     const defaultBehavior: BehaviorOptions = {
-      origin: new HttpOrigin(props.defaultOrigin.gateway.restApi.domainName!.domainNameAliasDomainName, {
+      origin: new RestApiOrigin(props.defaultOrigin.gateway.restApi, {
         customHeaders: {
           'x-origin-header': props.originHeaderSecret.secretValueFromJson('token').unsafeUnwrap(),
         },
