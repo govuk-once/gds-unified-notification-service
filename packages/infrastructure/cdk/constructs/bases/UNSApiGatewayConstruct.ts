@@ -65,6 +65,8 @@ export interface UNSAPIGatewayGatewayProps {
   readonly authorizer?: IAuthorizer;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
+  readonly originHeaderSecret?: Secret;
+  readonly basePath?: string;
 
   readonly mtls?: {
     readonly truststore: string;
@@ -209,7 +211,8 @@ export class UNSAPIGatewayGateway extends Construct {
     integration: Integration,
     authorizer?: IAuthorizer
   ) {
-    const registeredEndpoints = this.restApi.root.resourceForPath(path).addMethod(method, integration, {
+    const fullPath = this.props.basePath ? `${this.props.basePath}${path}` : path;
+    const registeredEndpoints = this.restApi.root.resourceForPath(fullPath).addMethod(method, integration, {
       operationName: operationId,
       // Use custom authorizer if one is set
       authorizer: authorizer ?? this.props.authorizer,
@@ -523,11 +526,11 @@ export class UNSAPIGatewayGateway extends Construct {
     // Cloudfront definition for mtls
     let distribution: Distribution | undefined = undefined;
 
-    // Templated secret with username and password fields
-    let originHeaderSecret: Secret | null = null;
+    // Uses the provided originHeaderSecret if provided, otherwise creates a new secret
+    let originHeaderSecret: Secret | null = props.originHeaderSecret ?? null;
 
     if (props.mtls && this.restApi.domainName?.domainNameAliasDomainName) {
-      originHeaderSecret = new Secret(this, 'originHeaderSecret', {
+      originHeaderSecret ??= new Secret(this, 'originHeaderSecret', {
         secretName: `${config.prefix}/apigw/${props.name.join('-')}/private-key`,
         generateSecretString: {
           secretStringTemplate: JSON.stringify({}),
@@ -596,7 +599,7 @@ export class UNSAPIGatewayGateway extends Construct {
     // Construct relevant sub resources
     this.constructPrivatePolicies(config, props);
     this.waf = this.constructWAF(config, props, originHeaderSecret);
-    this.constructRoute53Entries(config, props, fullDomain, hostedZone, distribution);
+    if (props.mtls) this.constructRoute53Entries(config, props, fullDomain, hostedZone, distribution);
 
     // Shield Advanced protection for the CloudFront distribution - staging & production only
     if (distribution && config.isProductionGradeEnv) {

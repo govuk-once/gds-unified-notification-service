@@ -1,5 +1,6 @@
 import { EnvVars } from '@infra/cdk/config';
 import { UNSAPIGatewayGateway } from '@infra/cdk/constructs/bases/UNSApiGatewayConstruct';
+import { UNSCloudFrontConstruct } from '@infra/cdk/constructs/bases/UNSCloudFrontConstruct';
 import { UNSCognitoConstruct } from '@infra/cdk/constructs/bases/UNSCognitoConstruct';
 import { UNSKMSConstruct } from '@infra/cdk/constructs/bases/UNSKMSConstruct';
 import { UNSLambdaConstruct } from '@infra/cdk/constructs/bases/UNSLambdaConstruct';
@@ -8,6 +9,7 @@ import { UNSGlobalStack } from '@infra/cdk/constructs/UNSGlobalStack';
 import { SSMFromObject } from '@infra/cdk/utils/SSMFromObject';
 import SSMParameters from '@shared/ssmParameter';
 import { Stack, StackProps } from 'aws-cdk-lib';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { resolve } from 'node:path';
 
@@ -47,16 +49,40 @@ export class UNSAdminPortalStack extends Stack {
       iam: { ssmNamespaces: [config.namespace] },
     });
 
-    new UNSAPIGatewayGateway(this, config, {
+    const originHeaderSecret = new Secret(this, 'portalOriginHeaderSecret', {
+      secretName: `${config.prefix}/cloudfront/portal/origin-secret`,
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({}),
+        generateStringKey: 'token',
+        passwordLength: 64,
+        excludeCharacters: '/@"',
+      },
+    });
+
+    const gateway = new UNSAPIGatewayGateway(this, config, {
       type: 'PUBLIC',
       name: [`portal`],
       description: `API Gateway for Admin Portal`,
       domain: 'portal',
+      originHeaderSecret,
+      resources: { kms },
+      basePath: '/api',
+    }).GET(`getStatusV1`, `/v1/status`, getHealthcheck.integration);
+
+    new UNSCloudFrontConstruct(this, config, {
+      name: ['portal', 'cloudfront'],
+      domain: 'portal',
+      defaultOrigin: {
+        gateway,
+        stageName: 'api',
+        pathPattern: '/api/*',
+      },
+      originHeaderSecret,
       waf: {
         cloudfrontWebAclArn: config.isEphemeral ? undefined : resources.global.cloudfrontWebAclArn,
       },
       resources: { kms },
-    }).GET(`getStatusV1`, `/v1/status`, getHealthcheck.integration);
+    });
 
     SSMFromObject(this, config, {
       [SSMParameters.Portal.Cognito.UserPoolId.Path]: cognito.userPool.ref,
