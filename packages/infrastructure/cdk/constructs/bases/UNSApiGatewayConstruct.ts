@@ -156,20 +156,20 @@ export class UNSAPIGatewayGateway extends Construct {
       : null;
 
     // Prepare domain config
-    const disableCustomDomain = props.disableCustomDomain ?? false;
-    const domainConfig: { domainName?: DomainNameOptions; disableExecuteApiEndpoint: boolean } = {
-      domainName:
-        !disableCustomDomain && fullDomain && certificate && rootDomain
-          ? {
-              domainName: fullDomain,
-              certificate: certificate,
-              securityPolicy: SecurityPolicy.TLS13_1_2_PQ_2025_09,
-              endpointType: props.type === 'PRIVATE' ? EndpointType.PRIVATE : EndpointType.REGIONAL,
-              endpointAccessMode: EndpointAccessMode.STRICT,
-            }
-          : undefined,
-      disableExecuteApiEndpoint: !disableCustomDomain && fullDomain && certificate && rootDomain ? true : false,
-    };
+    // When custom domain is enabled, we disable the default execute-api endpoint
+    const useCustomDomain = !props.disableCustomDomain && Boolean(fullDomain && certificate && rootDomain);
+    const domainConfig: { domainName?: DomainNameOptions; disableExecuteApiEndpoint: boolean } = useCustomDomain
+      ? {
+          domainName: {
+            domainName: fullDomain!,
+            certificate: certificate!,
+            securityPolicy: SecurityPolicy.TLS13_1_2_PQ_2025_09,
+            endpointType: props.type === 'PRIVATE' ? EndpointType.PRIVATE : EndpointType.REGIONAL,
+            endpointAccessMode: EndpointAccessMode.STRICT,
+          },
+          disableExecuteApiEndpoint: true,
+        }
+      : { disableExecuteApiEndpoint: false };
 
     return {
       rootDomain,
