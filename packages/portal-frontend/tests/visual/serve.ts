@@ -3,7 +3,7 @@
 // like `serve` just to host them for the visual test run.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const HERE = import.meta.dirname;
 const ROOT = resolve(HERE, '../../../../dist/portal-frontend');
@@ -25,7 +25,12 @@ createServer((req, res) => {
   const relativePath = requestedPath.endsWith('/') ? `${requestedPath}index.html` : requestedPath;
   const filePath = resolve(join(ROOT, relativePath));
 
-  if (!filePath.startsWith(ROOT) || !existsSync(filePath) || !statSync(filePath).isFile()) {
+  if (!filePath.startsWith(ROOT + sep)) {
+    res.writeHead(404).end('Not found');
+    return;
+  }
+
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
     res.writeHead(404).end('Not found');
     return;
   }
