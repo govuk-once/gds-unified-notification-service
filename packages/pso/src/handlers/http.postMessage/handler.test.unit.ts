@@ -12,6 +12,7 @@ import {
   mockUnauthorizedPsoAPIEvent,
 } from '@test/mocks';
 import { Context } from 'aws-lambda';
+import { config } from '@infra/cdk/config';
 
 vi.mock('@aws-lambda-powertools/logger', { spy: true });
 vi.mock('@aws-lambda-powertools/metrics', { spy: true });
@@ -19,6 +20,13 @@ vi.mock('@aws-lambda-powertools/tracer', { spy: true });
 
 vi.mock('@common/services', { spy: true });
 vi.mock('@common/repositories', { spy: true });
+vi.mock('@infra/cdk/config', () => ({
+  config: {
+    featureFlag: {
+      additionalIdempotencyCheck: false,
+    },
+  },
+}));
 
 describe('PostMessage Handler', async () => {
   let instance: PostMessage;
@@ -45,6 +53,8 @@ describe('PostMessage Handler', async () => {
 
     // Mock SSM store and services responses
     mockServicesExpectedBehaviour(serviceMocks);
+
+    config.featureFlag.additionalIdempotencyCheck = false;
 
     // Mocking retrieving store apiKey
     instance = new PostMessage(serviceMocks.configurationServiceMock, observabilityMocks, () => ({
@@ -230,6 +240,31 @@ describe('PostMessage Handler', async () => {
         statusCode: 400,
       })
     );
+  });
+
+  it('should return 409 and skip processing when a notification ID already exists', async () => {
+    // Arrange
+    config.featureFlag.additionalIdempotencyCheck = true;
+    const existingRecord = {
+      ...message,
+      OrganisationID: 'ORG01',
+      Events: [],
+    };
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockResolvedValue(existingRecord);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(409);
+    expect(JSON.parse(result.body)).toEqual({
+      Status: 409,
+      HttpError: 'Conflict',
+      Errors: [`NotificationID already exists: ${message.NotificationID}`],
+    });
+    expect(serviceMocks.analyticsServiceMock.publishMultipleEvents).not.toHaveBeenCalled();
+    expect(serviceMocks.processingQueueServiceMock.publishMessageBatch).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch).not.toHaveBeenCalled();
   });
 
   it('should send VALIDATED_API_CALL event to analytics queue.', async () => {

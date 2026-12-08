@@ -159,6 +159,7 @@ export const config = {
   featureFlag: {
     adminPortal: env !== 'prod',
     messageRetention: env !== 'prod',
+    additionalIdempotencyCheck: env === 'dev',
     // Following feature flags are now to be enabled across the board
     groups: true,
     deeplinkUrl: true,
