@@ -22,7 +22,7 @@ export default defineConfig([
   tseslint.configs.recommendedTypeChecked,
   vitest.configs.recommended,
   {
-    files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
+    files: ['**/*.{js,mjs,cjs,ts,mts,cts,tsx,jsx}'],
     ignores: ['**/*.{test,test.e2e,test.unit}.ts'],
     languageOptions: {
       globals: {
@@ -86,6 +86,14 @@ export default defineConfig([
       'markdownlint/md036': 'off', // emphasis-as-heading is a style choice
       'markdownlint/md041': 'off', // READMEs here legitimately start with ##
       'markdownlint/md060': 'off', // table pipe alignment — long URLs make this impractical
+    },
+  },
+  {
+    files: ['packages/portal-frontend/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
     },
   },
   prettierConfig,

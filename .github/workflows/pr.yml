@@ -98,6 +98,51 @@ jobs:
               message: '${{ steps.unittests.outputs.report }}'
               recreate: true
 
+  visualTest:
+    name: 🎨 Visual Regression Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ⚙️ Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ⚙️ Setup
+        uses: ./.github/actions/setup
+        with:
+          role-to-assume: ${{ secrets.AWS_CODEARTIFACT_ROLE_ARN }}
+          codeartifact-account-id: ${{ secrets.AWS_CODEARTIFACT_ACCOUNT_ID }}
+
+      - name: ⚙️ Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('packages/portal-frontend/package.json') }}
+
+      - name: ⚙️ Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: packages/portal-frontend
+
+      - name: 🎨 Run visual regression tests
+        run: pnpm run frontend:test
+
+      - name: ⬆️ Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        id: playwright-report
+        with:
+          name: playwright-visual-report
+          path: packages/portal-frontend/playwright-report/
+
+      - name: 📋 Summary
+        if: always()
+        run: |
+          echo "## 🎨 Visual regression" >> $GITHUB_STEP_SUMMARY
+          echo "[📊 Download Playwright report](${{ steps.playwright-report.outputs.artifact-url }})" >> $GITHUB_STEP_SUMMARY
+
   qualityReview:
     name: Quality Review
     uses: ./.github/workflows/_quality.review.yml

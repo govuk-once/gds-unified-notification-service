@@ -15,6 +15,8 @@
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "lib": ["ESNext.Error", "es2022"],
     "sourceMap": true,
     "outDir": "./dist",
@@ -41,8 +43,8 @@
       "@test": ["./test"],
       "@portal-backend/*": ["./packages/portal-backend/src/*"],
       "@portal-backend": ["./packages/portal-backend/src"],
-      "@portal-frontend/*": ["./packages/portal-frontend/src/*"],
-      "@portal-frontend": ["./packages/portal-frontend/src"],
+      "@portal-frontend/*": ["packages/portal-frontend/src/*"],
+      "@portal-frontend": ["packages/portal-frontend/src"],
       "@infra/*": ["./packages/infrastructure/*"],
       "@infra": ["./packages/infrastructure"]
     }
