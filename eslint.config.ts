@@ -94,6 +94,10 @@ export default defineConfig([
       globals: {
         ...globals.browser,
       },
+      parserOptions: {
+        projectService: false,
+        project: './packages/portal-frontend/tsconfig.json',
+      },
     },
   },
   prettierConfig,

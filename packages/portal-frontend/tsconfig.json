@@ -1,7 +1,10 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "lib": ["ESNext.Error", "es2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*", "build.ts"]
+  "include": ["src/**/*", "build.ts", "playwright.config.ts", "tests/**/*"],
+  "exclude": ["node_modules"]
 }
