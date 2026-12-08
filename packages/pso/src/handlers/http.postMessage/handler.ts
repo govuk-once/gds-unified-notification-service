@@ -18,11 +18,12 @@ import {
   type ITypedRequestResponse,
 } from '@common';
 import { psoAuthorizerSchema } from '@common/middlewares/interfaces/IAuthorizer';
-import { NotificationStateEnum } from '@common/models';
+import { ConflictError, NotificationStateEnum } from '@common/models';
 import { ValidationService } from '@common/services/validationService';
 import { IMessage, IValidateMessageSchema } from '@common/models/interfaces';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
+import { config } from '@infra/cdk/config';
 
 const requestBodySchema = z
   .array(IValidateMessageSchema.strict())
@@ -122,6 +123,20 @@ export class PostMessage extends APIHandler<
 
     // Validates all messages & reject request when contents or configurations are unsupported
     this.validationService.messageValidation(messages, organisationConfig);
+
+    // Checks for existing notifications inside of DynamoDB to prevent duplicate submissions
+    const { featureFlag } = config;
+    if (featureFlag.additionalIdempotencyCheck) {
+      const existingRecords = await Promise.all(
+        messages.map((msg) => this.notificationsDynamoRepository.getRecord(msg.NotificationID))
+      );
+      const duplicateIDs = messages.filter((_, i) => existingRecords[i] !== null).map((msg) => msg.NotificationID);
+
+      if (duplicateIDs.length > 0) {
+        this.observability.logger.warn('Rejecting request - NotificationIDs already exist', { duplicateIDs });
+        throw new ConflictError(duplicateIDs.map((id) => `NotificationID already exists: ${id}`));
+      }
+    }
 
     // Publish analytics & push items to the processing queue
     this.observability.logger.debug('Publishing analytics events for validated messages.');
