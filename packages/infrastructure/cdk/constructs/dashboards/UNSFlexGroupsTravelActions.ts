@@ -28,7 +28,7 @@ export class UNSFlexGroupsTravelActions extends Construct {
         'sort @timestamp desc',
         'filter Group != "//"',
         'fields split(Group, "/") as GroupParts',
-        '| filter GroupParts[0] = "travel"',
+        'filter GroupParts[0] = "travel"',
         'fields GroupParts[1] as Country, if(GroupParts[2] = \'none\', "MESSAGE_CENTER", "PUSH_AND_MESSAGE_CENTER") as PN',
         'stats earliest(@timestamp) as timestamp, values(Group) as Groups, values(Action) as Actions, count(Action) as ActionN, count_distinct(Action) as ActionDistinctN, latest(PN) as TARGET by function_request_id, pushID, Country',
         'fields if(ActionN = ActionDistinctN AND ActionN = 2, concat("TOGGLE_TO_", TARGET), Actions) as InferredAction',
@@ -72,13 +72,12 @@ export class UNSFlexGroupsTravelActions extends Construct {
       view: LogQueryVisualizationType.BAR,
       logGroupNames: [props.modifyGroupsLogGroupName],
       queryLines: [
-        'SOURCE logGroups(namePrefix: [], class: "STANDARD") START=-1h END=0s |',
         'fields @timestamp, @message',
-        '| sort @timestamp desc',
-        '| limit 10000',
-        '| filter resourcePath = "/v1/groups"',
-        '| display requestTime, concat( httpMethod, " ", resourcePath) as operation, status',
-        '| stats count(*) as Requests by operation, status',
+        'sort @timestamp desc',
+        'limit 10000',
+        'filter resourcePath = "/v1/groups"',
+        'display requestTime, concat( httpMethod, " ", resourcePath) as operation, status',
+        'stats count(*) as Requests by operation, status',
       ],
     });
 
