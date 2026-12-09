@@ -60,11 +60,6 @@ export class Dispatch extends BatchQueueOperation<typeof requestBodySchema, type
   }
 
   public recordHandler = async (record: SQSRecord) => {
-    // Validate Incoming messages
-    const featureEnabledDeepLinkUrl = await this.config.getParameter(SSMParameters.Config.FeatureFlags.DeepLinkUrl);
-    const featureEnabledChannelControls = await this.config.getParameter(
-      SSMParameters.Config.FeatureFlags.ChannelControls
-    );
     const data = await this.validateRecord(record);
     const message = data.body;
 
@@ -93,8 +88,8 @@ export class Dispatch extends BatchQueueOperation<typeof requestBodySchema, type
           NotificationTitle: message.NotificationTitle,
           NotificationBody: message.NotificationBody,
           ConsentStatus: message.ConsentStatus,
-          DeeplinkURL: featureEnabledDeepLinkUrl ? message.DeeplinkURL : undefined,
-          Channel: featureEnabledChannelControls ? message.Channel : undefined,
+          DeeplinkURL: message.DeeplinkURL,
+          Channel: message.Channel,
         })
     );
 
@@ -153,6 +148,6 @@ export const handler = new Dispatch(iocGetConfigurationService(), iocGetObservab
   notificationsDynamoRepository: iocGetNotificationDynamoRepository(),
   notificationsService: iocGetNotificationService(),
   analyticsService: iocGetAnalyticsService(),
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
   circuitBreakerService: iocGetCircuitBreakerService(DISPATCH_PLATFORM_KEY),
 })).handler();

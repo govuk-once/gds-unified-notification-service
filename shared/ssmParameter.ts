@@ -56,9 +56,8 @@ const SSMParameters = {
       },
     },
     FeatureFlags: {
-      ChannelControls: staticParam('config/featureFlag/channelControls', 'boolean', 'false'),
-      DeepLinkUrl: staticParam('config/featureFlag/deeplinkUrl', 'boolean', 'false'),
       MessageRetention: staticParam('config/featureFlag/messageRetention', 'boolean', 'false'),
+      AdditionalIdempotencyCheck: staticParam('config/featureFlag/additionalIdempotencyCheck', 'boolean', 'false'),
     },
     UDP: {
       SM: staticParam('udp/config/sm', 'string', 'null'),
@@ -88,7 +87,7 @@ const SSMParameters = {
     DeeplinkTemplate: staticParam(
       'notification/deeplinkTemplate',
       'string',
-      'govuk://app.gov.uk/notificationcentre/detail?id:{id}'
+      'govuk://app.gov.uk/notificationcentre/detail?id={id}'
     ),
   },
   Group: {
@@ -103,6 +102,18 @@ const SSMParameters = {
   Flex: {
     Account: staticParam('flex/account', 'string', 'null'),
     Vpce: staticParam('flex/vpce', 'string', 'null'),
+    Evo: {
+      Account: staticParam('flex-evo/account', 'string', 'null'),
+      Vpce: staticParam('flex-evo/vpce', 'string', 'null'),
+    },
+  },
+  Portal: {
+    Cognito: {
+      UserPoolId: infraParam('portal/cognito/userPoolId', 'string'),
+      UserPoolClientId: infraParam('portal/cognito/userPoolClientId', 'string'),
+      Domain: infraParam('portal/cognito/domain', 'string'),
+      SignInUrl: infraParam('portal/cognito/signInUrl', 'string'),
+    },
   },
   AnalyticsExport: {
     LogGroup: {

@@ -38,7 +38,6 @@ export class UNSGlobalStack extends Stack {
     this.cloudfrontWaf = new wafv2.CfnWebACL(this, config.utils.namingHelper('cloudfront-waf'), {
       name: config.utils.namingHelper('cloudfront-waf'),
       scope: 'CLOUDFRONT',
-
       defaultAction: { allow: {} },
       visibilityConfig: {
         metricName: config.utils.namingHelper('cloudfront-waf-main-metric'),
@@ -60,6 +59,7 @@ export class UNSGlobalStack extends Stack {
         }),
       ],
     });
+    this.cloudfrontWaf.applyRemovalPolicy(config.removalPolicy);
 
     this.cloudfrontWebAclArn = this.cloudfrontWaf.attrArn;
 

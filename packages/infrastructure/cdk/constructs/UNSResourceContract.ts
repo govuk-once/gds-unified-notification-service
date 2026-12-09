@@ -23,11 +23,15 @@ export interface UNSResourceContract {
       dispatch: string;
       postGroupMessage?: string;
       groupProcessingWorker?: string;
+      analyticsExport?: string;
     };
   };
   flex: {
     restApiName: string;
     wafName: string;
     lambdaFunctionNames: Record<string, { functionName: string; timeoutMs: number } | undefined>;
+    logGroupNames: {
+      modifyGroups?: string;
+    };
   };
 }

@@ -1,8 +1,4 @@
 import { filters } from '@common/utils/array';
-import { Dashboard } from 'aws-cdk-lib/aws-cloudwatch';
-import { AccountPrincipal, Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
-import { Construct } from 'constructs';
 import { EnvVars } from '@infra/cdk/config';
 import { UNSAPIGatewayGateway } from '@infra/cdk/constructs/bases/UNSApiGatewayConstruct';
 import { UNSKMSConstruct } from '@infra/cdk/constructs/bases/UNSKMSConstruct';
@@ -10,6 +6,10 @@ import { UNSLambdaConstruct } from '@infra/cdk/constructs/bases/UNSLambdaConstru
 import { UNSCommon } from '@infra/cdk/constructs/UNSCommon';
 import { UNSOrganisationsCommon } from '@infra/cdk/constructs/UNSOrganisations';
 import { applyExposureTag } from '@infra/cdk/utils/applyExposureTag';
+import { Dashboard } from 'aws-cdk-lib/aws-cloudwatch';
+import { AccountPrincipal, Effect, Policy, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
+import { Construct } from 'constructs';
 import { StandardServiceDashboardFactory } from 'once-platform-constructs';
 
 export class UNSFlexResource extends Construct {
@@ -23,9 +23,8 @@ export class UNSFlexResource extends Construct {
       getNotificationById: UNSLambdaConstruct;
       patchNotification: UNSLambdaConstruct;
       deleteNotification: UNSLambdaConstruct;
-      // Feature flagged
-      getGroups?: UNSLambdaConstruct;
-      modifyGroups?: UNSLambdaConstruct;
+      getGroups: UNSLambdaConstruct;
+      modifyGroups: UNSLambdaConstruct;
     };
   };
 
@@ -131,42 +130,36 @@ export class UNSFlexResource extends Construct {
     });
 
     // GET /v1/groups
-    const getGroups =
-      config.featureFlag.groups && refs.dynamodb.groupStore
-        ? new UNSLambdaConstruct(this, config, {
-            ...baseHTTP(`getGroups`),
-            environment: {},
-            resources: {
-              kms: refs.kms,
-            },
-            iam: {
-              ssmNamespaces: [config.namespace],
-              sqsSend: [],
-              dynamodb: {
-                groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
-              },
-            },
-          })
-        : undefined;
+    const getGroups = new UNSLambdaConstruct(this, config, {
+      ...baseHTTP(`getGroups`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [],
+        dynamodb: {
+          groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
+        },
+      },
+    });
 
     // POST /v1/groups
-    const modifyGroups =
-      config.featureFlag.groups && refs.dynamodb.groupStore
-        ? new UNSLambdaConstruct(this, config, {
-            ...baseHTTP(`modifyGroups`),
-            environment: {},
-            resources: {
-              kms: refs.kms,
-            },
-            iam: {
-              ssmNamespaces: [config.namespace],
-              sqsSend: [],
-              dynamodb: {
-                groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
-              },
-            },
-          })
-        : undefined;
+    const modifyGroups = new UNSLambdaConstruct(this, config, {
+      ...baseHTTP(`modifyGroups`),
+      environment: {},
+      resources: {
+        kms: refs.kms,
+      },
+      iam: {
+        ssmNamespaces: [config.namespace],
+        sqsSend: [],
+        dynamodb: {
+          groupstore: refs.dynamodb.groupStore.permissions.readAndWrite,
+        },
+      },
+    });
 
     this.lambdas = {
       http: {
@@ -226,7 +219,11 @@ export class UNSFlexResource extends Construct {
               allowOnlyFromKnownSources: {
                 crossAccount: true as const,
                 awsAccountID: config.ssm.flex.account,
-                vpceIDs: [...config.ssm.flex.vpce, refs.vpc.interfaceEndpoints.Apigateway.vpcEndpointId],
+                vpceIDs: [
+                  ...config.ssm.flex.vpce,
+                  ...(config.featureFlag.flexEvo ? (config.ssm.flexEvo.vpce ?? []) : []),
+                  refs.vpc.interfaceEndpoints.Apigateway.vpcEndpointId,
+                ],
                 vpceEndpoints: [refs.vpc.interfaceEndpoints.Apigateway],
               },
             }
@@ -272,12 +269,8 @@ export class UNSFlexResource extends Construct {
           '/notifications/{notificationID}',
           this.lambdas.http.deleteNotification.integration
         );
-      if (this.lambdas.http.getGroups) {
-        gateway.GET(`getGroups`, `/v1/groups`, this.lambdas.http.getGroups.integration);
-      }
-      if (this.lambdas.http.modifyGroups) {
-        gateway.POST(`modify`, `/v1/groups`, this.lambdas.http.modifyGroups.integration);
-      }
+      gateway.GET(`getGroups`, `/v1/groups`, this.lambdas.http.getGroups.integration);
+      gateway.POST(`modify`, `/v1/groups`, this.lambdas.http.modifyGroups.integration);
     }
 
     //// =====================================================
@@ -336,6 +329,50 @@ export class UNSFlexResource extends Construct {
             sid: 'AllowExternalAccountToReadSecret',
             effect: Effect.ALLOW,
             principals: [new AccountPrincipal(config.ssm.flex.account)],
+            actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
+            resources: ['*'],
+          })
+        );
+      }
+    }
+
+    // Additional flex evo resources - dev only
+    if (config.featureFlag.flexEvo && config.ssm.flexEvo.account !== null) {
+      const evoInvokerRole = new Role(
+        this,
+        config.utils.namingHelper(`iamr-api-gateway`, `flex-private`, `private-invoker-evo`),
+        {
+          roleName: config.utils.namingHelper(`iamr-api-gateway`, `flex-private`, `private-invoker-evo`),
+          assumedBy: new AccountPrincipal(config.ssm.flexEvo.account),
+        }
+      );
+      evoInvokerRole.node.addDependency(this.gateway.restApi);
+      evoInvokerRole.attachInlinePolicy(
+        new Policy(this, config.utils.namingHelper(`iamr`, `flex-private`, `gateway-invoker-evo`), {
+          statements: [
+            new PolicyStatement({
+              actions: ['execute-api:Invoke'],
+              resources: [this.gateway.restApi.arnForExecuteApi()],
+            }),
+          ],
+        })
+      );
+
+      flexConsumerKMS.key.addToResourcePolicy(
+        new PolicyStatement({
+          sid: 'AllowEvoExternalAccountToDecrypt',
+          effect: Effect.ALLOW,
+          principals: [new AccountPrincipal(config.ssm.flexEvo.account)],
+          actions: ['kms:Decrypt', 'kms:DescribeKey'],
+          resources: ['*'],
+        })
+      );
+      if (flexConsumerSecret) {
+        flexConsumerSecret.addToResourcePolicy(
+          new PolicyStatement({
+            sid: 'AllowEvoExternalAccountToReadSecret',
+            effect: Effect.ALLOW,
+            principals: [new AccountPrincipal(config.ssm.flexEvo.account)],
             actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
             resources: ['*'],
           })

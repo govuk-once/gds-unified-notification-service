@@ -166,7 +166,6 @@ describe('NotificationService', async () => {
 
     it('Sends a request to onesignal with an explicit deeplink', async () => {
       // Arrange
-      mockParameterStore[SSMParameters.Config.FeatureFlags.DeepLinkUrl.Path] = 'true';
       mockParameterStore[SSMParameters.Config.Dispatch.Adapter.Path] = 'OneSignal';
       mockParameterStore[SSMParameters.Config.Dispatch.OneSignal.AppId.Path] = 'ONESIGNAL_APP_ID';
       mockSecrets[SecretParameters.Dispatch.OneSignal.ApiKey.Path] = 'ONESIGNAL_DEV_API_KEY_SUCCESS_SCENARIO_01';

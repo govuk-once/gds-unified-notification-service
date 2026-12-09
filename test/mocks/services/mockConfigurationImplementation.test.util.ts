@@ -27,9 +27,8 @@ export const mockDefaultConfig = (): Record<string, string | boolean | number | 
     [SSMParameters.Config.Processing.Enabled.Path]: true,
     [SSMParameters.Config.GroupProcessingWorker.Enabled.Path]: true,
     [SSMParameters.Config.Validation.Enabled.Path]: true,
-    [SSMParameters.Config.FeatureFlags.DeepLinkUrl.Path]: true,
-    [SSMParameters.Config.FeatureFlags.ChannelControls.Path]: true,
     [SSMParameters.Config.FeatureFlags.MessageRetention.Path]: true,
+    [SSMParameters.Config.FeatureFlags.AdditionalIdempotencyCheck.Path]: false,
     // Enums
     [SSMParameters.Config.Dispatch.Adapter.Path]: 'OneSignal',
     [SSMParameters.Config.Processing.Adapter.Path]: 'UDP',

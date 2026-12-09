@@ -45,6 +45,7 @@ lambda
 lmdb
 loggroup
 LRANGE
+mfas
 middy
 miscalibrated
 mtls
@@ -88,11 +89,14 @@ ssmjson
 tflint
 tfstate
 timebound
+tolower
+toupper
 tradeoff
 tradeoffs
 treeify
 truststore
 unnamespaced
+userpool
 valkey
 vars
 vitest

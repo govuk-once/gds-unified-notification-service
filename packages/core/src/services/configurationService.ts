@@ -97,14 +97,14 @@ export class ConfigurationService extends BaseConfigurableValueService {
   }
 
   public async getFeatureFlags(): Promise<FeatureFlags> {
-    const channelControlsFeatureFlag = await this.getParameter(SSMParameters.Config.FeatureFlags.ChannelControls);
-    const deeplinkUrlFeatureFlag = await this.getParameter(SSMParameters.Config.FeatureFlags.DeepLinkUrl);
     const messageRetentionFeatureFlag = await this.getParameter(SSMParameters.Config.FeatureFlags.MessageRetention);
+    const additionalIdempotencyCheckFeatureFlag = await this.getParameter(
+      SSMParameters.Config.FeatureFlags.AdditionalIdempotencyCheck
+    );
 
     return {
-      channelControls: channelControlsFeatureFlag,
-      deeplinkUrl: deeplinkUrlFeatureFlag,
       messageRetention: messageRetentionFeatureFlag,
+      additionalIdempotencyCheck: additionalIdempotencyCheckFeatureFlag,
     };
   }
 }

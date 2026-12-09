@@ -19,7 +19,7 @@ describe('GetHealthcheck Handler', () => {
 
   beforeEach(() => {
     // Test Fixtures
-    context = mockEventContext('getNotificationStatus');
+    context = mockEventContext('getHealthcheck');
     event = {} as unknown as IRequestEvent;
 
     instance = new GetHealthcheck(observabilityMocks);

@@ -237,26 +237,6 @@ describe('ValidationService', async () => {
       );
     });
 
-    it('should throw an error when called with a message containing deeplink and deeplinkUrl feature is disabled', async () => {
-      // Arrange
-      mockParameterStore[SSMParameters.Config.FeatureFlags.DeepLinkUrl.Path] = false;
-      // Re-initialising with new feature flags
-      const instance = new ValidationService(
-        serviceMocks.contentValidationServiceMock,
-        await serviceMocks.configurationServiceMock.getFeatureFlags()
-      );
-      const messageWithDeeplink = {
-        ...message,
-        DeeplinkURL: 'govuk://travel',
-      };
-
-      // Act
-      const result = () => instance.messageValidation([messageWithDeeplink], organisationConfig);
-
-      // Assert
-      expect(result).toThrow(new BadRequestError(['Invalid input: unexpected DeeplinkURL at .']));
-    });
-
     it('should throw an error when called with a message containing ExpiresInDays when message retention feature is disabled', async () => {
       // Arrange
       mockParameterStore[SSMParameters.Config.FeatureFlags.MessageRetention.Path] = false;
@@ -275,26 +255,6 @@ describe('ValidationService', async () => {
 
       // Assert
       expect(result).toThrow(new BadRequestError(['Invalid input: unexpected ExpiresInDays at .']));
-    });
-
-    it('should return 400 when ControlChannels is disabled and Channel is a valid enum value', async () => {
-      // Arrange
-      mockParameterStore[SSMParameters.Config.FeatureFlags.ChannelControls.Path] = false;
-      // Re-initialising with new feature flags
-      const instance = new ValidationService(
-        serviceMocks.contentValidationServiceMock,
-        await serviceMocks.configurationServiceMock.getFeatureFlags()
-      );
-      const messageWithChannel = {
-        ...message,
-        Channel: ChannelsEnum.MESSAGE_CENTRE_ONLY,
-      };
-
-      // Act
-      const result = () => instance.messageValidation([messageWithChannel], organisationConfig);
-
-      // Assert
-      expect(result).toThrow(new BadRequestError(['Invalid input: unexpected Channel at .']));
     });
 
     it('should accept a message when Channel is in the organisation allowed channels - PUSH_NOTIFICATION_AND_MESSAGE_CENTRE', () => {

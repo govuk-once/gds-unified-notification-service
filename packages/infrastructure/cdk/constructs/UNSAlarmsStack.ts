@@ -1,19 +1,21 @@
-import { Stack, StackProps } from 'aws-cdk-lib';
-import { Topic } from 'aws-cdk-lib/aws-sns';
-import { Construct } from 'constructs';
+import { ProviderDimension } from '@common/services';
 import { EnvVars } from '@infra/cdk/config';
 import { UNSApiGatewayAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSApiGatewayAlarmsConstruct';
 import { UNSAuthenticationAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSAuthenticationAlarmsConstruct';
 import { UNSIntegrationAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSIntegrationAlarmsConstruct';
 import { UNSOperationalAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSOperationalAlarmsConstruct';
 import { UNSPerformanceAlarmsConstructs } from '@infra/cdk/constructs/alarmsConstructs/UNSPerformanceAlarmsConstructs';
-import { UNSWAFAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSWAFAlarmsConstructs';
 import { UNSSecurityAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSSecurityAlarmsConstruct';
-import { UNSResourceContract } from '@infra/cdk/constructs/UNSResourceContract';
+import { UNSWAFAlarmsConstruct } from '@infra/cdk/constructs/alarmsConstructs/UNSWAFAlarmsConstructs';
+import { UNSAnalyticsExport } from '@infra/cdk/constructs/dashboards/UNSAnalyticsExport';
+import { UNSFlexGroupsTravelActions } from '@infra/cdk/constructs/dashboards/UNSFlexGroupsTravelActions';
 import { UNSPSOFlow } from '@infra/cdk/constructs/dashboards/UNSPSOFlow';
 import { UNSPSOGroupFlow } from '@infra/cdk/constructs/dashboards/UNSPSOGroupsFlow';
 import { UNSPSOUtilization } from '@infra/cdk/constructs/dashboards/UNSPSOUtilization';
-import { ProviderDimension } from '@common/services';
+import { UNSResourceContract } from '@infra/cdk/constructs/UNSResourceContract';
+import { Stack, StackProps } from 'aws-cdk-lib';
+import { Topic } from 'aws-cdk-lib/aws-sns';
+import { Construct } from 'constructs';
 
 export class UNSAlarmsStack extends Stack {
   public readonly apiGatewayAlarmsFLEXConstruct: UNSApiGatewayAlarmsConstruct;
@@ -31,6 +33,14 @@ export class UNSAlarmsStack extends Stack {
 
   public readonly securityAlarmsPSOConstruct: UNSSecurityAlarmsConstruct;
   public readonly securityAlarmsFLEXConstruct: UNSSecurityAlarmsConstruct;
+
+  public dashboards: {
+    UNSPSOFlow?: UNSPSOFlow;
+    UNSPSOUtilization?: UNSPSOUtilization;
+    UNSPSOGroupFlow?: UNSPSOGroupFlow;
+    UNSFlexGroupsTravelActions?: UNSFlexGroupsTravelActions;
+    UNSAnalyticsExport?: UNSAnalyticsExport;
+  } = {};
 
   constructor(scope: Construct, id: string, props: StackProps, config: EnvVars, resources: UNSResourceContract) {
     super(scope, id, props);
@@ -99,7 +109,7 @@ export class UNSAlarmsStack extends Stack {
       lambdas: Object.entries(psoLambdas)
         .filter((entry): entry is [string, { functionName: string; timeoutMs: number }] => entry[1] !== undefined)
         .map(([name, { functionName, timeoutMs }]) => ({ name, functionName, timeoutMs })),
-      includeAccountScopedAlarms: true,
+      includeAccountScopedAlarms: !config.isEphemeral,
     });
 
     // Flex Alarms
@@ -140,7 +150,7 @@ export class UNSAlarmsStack extends Stack {
     // Dashboards
     //// =====================================================
 
-    new UNSPSOFlow(this, 'pso-flow-dashboards', config, {
+    this.dashboards.UNSPSOFlow = new UNSPSOFlow(this, 'pso-flow-dashboards', config, {
       wafName: resources.pso.wafName,
       incomingQueueName: resources.pso.queueNames.incoming,
       dispatchQueueName: resources.pso.queueNames.dispatch,
@@ -152,14 +162,31 @@ export class UNSAlarmsStack extends Stack {
       dispatchLogGroupName: resources.pso.logGroupNames.dispatch,
     });
 
-    new UNSPSOUtilization(this, 'pso-utilization-dashboards', config, {
+    this.dashboards.UNSPSOUtilization = new UNSPSOUtilization(this, 'pso-utilization-dashboards', config, {
       restApiName: resources.pso.restApiName,
     });
 
     if (resources.pso.logGroupNames.postGroupMessage !== undefined) {
-      new UNSPSOGroupFlow(this, 'pso-group-flow-dashboards', config, {
+      this.dashboards.UNSPSOGroupFlow = new UNSPSOGroupFlow(this, 'pso-group-flow-dashboards', config, {
         postGroupMessageLogGroupName: resources.pso.logGroupNames.postGroupMessage,
         groupProcessingWorkerLogGroupName: resources.pso.logGroupNames.groupProcessingWorker,
+      });
+    }
+
+    if (resources.flex.logGroupNames.modifyGroups !== undefined) {
+      this.dashboards.UNSFlexGroupsTravelActions = new UNSFlexGroupsTravelActions(
+        this,
+        'flex-groups-travel-actions-dashboards',
+        config,
+        {
+          modifyGroupsLogGroupName: resources.flex.logGroupNames.modifyGroups,
+        }
+      );
+    }
+
+    if (resources.pso.logGroupNames.analyticsExport !== undefined) {
+      this.dashboards.UNSAnalyticsExport = new UNSAnalyticsExport(this, 'analytics-export-dashboards', config, {
+        analyticsExportLogGroupName: resources.pso.logGroupNames.analyticsExport,
       });
     }
   }

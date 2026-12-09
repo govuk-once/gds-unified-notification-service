@@ -17,6 +17,7 @@ import {
 } from '@common/repositories';
 import {
   AnalyticsExportService,
+  AnalyticsLogService,
   AnalyticsQueueService,
   AnalyticsService,
   CacheService,
@@ -189,13 +190,17 @@ export const ServiceSpies = async (
   const analyticsExportServiceMock = (await AnalyticsExportService.create(
     observabilityMock,
     configurationServiceMock,
-    cacheServiceMock,
     clientMocks.cloudWatchLogsClientMock
   )) as Mocked<AnalyticsExportService>;
+  const analyticsLogServiceMock = (await AnalyticsLogService.create(
+    observabilityMock,
+    configurationServiceMock,
+    cacheServiceMock,
+    clientMocks.cloudWatchLogsClientMock
+  )) as Mocked<AnalyticsLogService>;
   const validationServiceMock = new ValidationService(contentValidationServiceMock, {
-    channelControls: true,
-    deeplinkUrl: true,
     messageRetention: true,
+    additionalIdempotencyCheck: false,
   }) as Mocked<ValidationService>;
 
   return {
@@ -221,6 +226,7 @@ export const ServiceSpies = async (
     contentValidationServiceMock,
     processingServiceMock,
     analyticsExportServiceMock,
+    analyticsLogServiceMock,
     validationServiceMock,
   };
 };
@@ -259,8 +265,8 @@ export const mockServicesExpectedBehaviour = (serviceMocks: Awaited<ReturnType<t
   serviceMocks.processingQueueServiceMock.publishMessage = vi.fn().mockResolvedValue(undefined);
   serviceMocks.processingQueueServiceMock.publishMessageBatch = vi.fn().mockResolvedValue(undefined);
 
-  serviceMocks.analyticsExportServiceMock.logAnalytics = vi.fn().mockResolvedValue(undefined);
   serviceMocks.analyticsExportServiceMock.logStreamToS3Bucket = vi.fn().mockResolvedValue(undefined);
+  serviceMocks.analyticsLogServiceMock.logAnalytics = vi.fn().mockResolvedValue(undefined);
   serviceMocks.analyticsServiceMock.publishEvent = vi.fn().mockResolvedValue(undefined);
   serviceMocks.analyticsServiceMock.publishMultipleEvents = vi.fn().mockResolvedValue(undefined);
 

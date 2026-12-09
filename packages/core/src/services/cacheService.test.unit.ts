@@ -20,6 +20,7 @@ describe('CacheService', async () => {
 
   const createClientSpy = vi.spyOn(redis, 'createClient');
   const redisConnection = vi.fn();
+  const onMock = vi.fn();
   const setMock = vi.fn();
   const getMock = vi.fn();
   const incrByMock = vi.fn();
@@ -40,6 +41,7 @@ describe('CacheService', async () => {
       () =>
         ({
           connect: redisConnection,
+          on: onMock,
           set: setMock,
           get: getMock,
           expire: expireMock,
@@ -58,6 +60,41 @@ describe('CacheService', async () => {
       // Assert
       expect(serviceMocks.configurationServiceMock.getParameter).toHaveBeenCalledTimes(3);
       expect(redisConnection).toHaveBeenCalled();
+    });
+
+    it('should register an error event listener on the redis client', async () => {
+      // Act
+      await instance.connect();
+
+      // Assert
+      expect(onMock).toHaveBeenCalledWith('error', expect.any(Function));
+    });
+
+    it('should configure reconnect strategy with capped exponential backoff', async () => {
+      // Act
+      await instance.connect();
+
+      // Assert
+      const config = createClientSpy.mock.calls[0][0] as { socket: { reconnectStrategy: (retries: number) => number } };
+      const strategy = config.socket.reconnectStrategy;
+      expect(strategy(1)).toBe(100);
+      expect(strategy(10)).toBe(1000);
+      expect(strategy(30)).toBe(3000);
+      expect(strategy(100)).toBe(3000);
+    });
+
+    it('should log and emit a metric when the redis client emits an error', async () => {
+      // Arrange
+      await instance.connect();
+      const errorHandler = onMock.mock.calls.find(([event]) => event === 'error')?.[1] as (err: Error) => void;
+      const err = new Error('read ECONNRESET');
+
+      // Act
+      errorHandler(err);
+
+      // Assert
+      expect(observabilityMocks.logger.error).toHaveBeenCalledWith('Redis client error', { error: err });
+      expect(observabilityMocks.metrics.addMetric).toHaveBeenCalledWith('CACHE_CONNECTION_ERROR', 'Count', 1);
     });
   });
   describe('store', () => {

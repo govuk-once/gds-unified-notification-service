@@ -1,5 +1,6 @@
 export * from './adapters';
 export * from './analyticsExportService';
+export * from './analyticsLogService';
 export * from './analyticsQueueService';
 export * from './analyticsService';
 export * from './baseConfigurableValueService';

@@ -93,5 +93,5 @@ export class GetNotificationStatus extends APIHandler<typeof requestBodySchema, 
 
 export const handler = new GetNotificationStatus(iocGetObservabilityService(), () => ({
   notificationsDynamoRepository: iocGetNotificationDynamoRepository(),
-  cacheService: iocGetCacheService().connect(),
+  cacheService: iocGetCacheService(),
 })).handler();
