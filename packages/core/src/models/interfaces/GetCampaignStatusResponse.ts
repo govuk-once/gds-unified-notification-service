@@ -1,6 +1,6 @@
 import z from 'zod';
 
-export const GetCampaignStatusResponse = z.object({
+export const GetCampaignStatusResponseSchema = z.object({
   CampaignID: z.string(),
   DepartmentID: z.string(),
   ProcessingSummary: z.object({
@@ -14,4 +14,4 @@ export const GetCampaignStatusResponse = z.object({
     HIDDEN: z.number(),
   }),
 });
-export type CampaignStatus = z.infer<typeof GetCampaignStatusResponse>;
+export type GetCampaignStatusResponse = z.infer<typeof GetCampaignStatusResponseSchema>;

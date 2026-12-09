@@ -1,6 +1,6 @@
 import { iocGetCampaignsDynamoRepository } from '@common/ioc';
 import { NotificationDispatchedStateEnum, NotificationStateEnum } from '@common/models';
-import { GetCampaignStatusResponse } from '@common/models/interfaces';
+import { GetCampaignStatusResponseSchema } from '@common/models/interfaces';
 
 import { FetchErrorResponse } from '@common/services/FetchService';
 import { CampaignsDynamoRepository, ICampaignRecord } from '@common/repositories';
@@ -106,7 +106,7 @@ export const waitForCampaignStatus = (world: CustomWorld, expectedCounts: Campai
       try {
         // Send api request to get the campaign status
         const result = await world.psoAPI.get({ path: `/status/campaign/${world.campaignID}` });
-        const campaignStatus = GetCampaignStatusResponse.parse(result.body);
+        const campaignStatus = GetCampaignStatusResponseSchema.parse(result.body);
         if (campaignStatus.CampaignID !== world.campaignID) {
           throw new Error(`Campaign status returned ${campaignStatus.CampaignID} instead of ${world.campaignID}`);
         }

@@ -8,15 +8,15 @@ import {
   type ITypedRequestResponse,
 } from '@common';
 import { NotFoundError } from '@common/models/Errors/NotFoundError';
+import { IAnalytics } from '@common/models/interfaces';
+import { GetNotificationStatusResponseSchema } from '@common/models/interfaces/GetNotificationStatusResponse';
 import { NotificationsDynamoRepository } from '@common/repositories';
 import { CacheService, ObservabilityService } from '@common/services';
-import { IAnalytics } from '@common/models/interfaces';
-import { GetNotificationStatusResponse } from '@common/models/interfaces/INotificationStatus';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
 
 const requestBodySchema = z.any();
-const responseBodySchema = z.array(GetNotificationStatusResponse);
+const responseBodySchema = z.array(GetNotificationStatusResponseSchema);
 
 export class GetNotificationStatus extends APIHandler<typeof requestBodySchema, typeof responseBodySchema> {
   public operationId: string = 'getNotificationStatus';

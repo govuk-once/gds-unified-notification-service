@@ -1,7 +1,7 @@
 import { NotificationStateEnum } from '@common/models/NotificationStateEnum';
 import z from 'zod';
 
-export const GetNotificationStatusResponse = z.object({
+export const GetNotificationStatusResponseSchema = z.object({
   NotificationID: z.string(),
   EventTimestamp: z.string(),
   Status: z.enum([
@@ -24,4 +24,4 @@ export const GetNotificationStatusResponse = z.object({
   ]),
 });
 
-export type NotificationStatus = z.infer<typeof GetNotificationStatusResponse>;
+export type GetNotificationStatusResponse = z.infer<typeof GetNotificationStatusResponseSchema>;

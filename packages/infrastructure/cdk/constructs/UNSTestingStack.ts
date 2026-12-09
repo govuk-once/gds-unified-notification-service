@@ -13,7 +13,7 @@ export interface UNSTestingContract {
 
   readonly messagesTable: Table;
   readonly campaignsTable: Table;
-  readonly groupStoreTable?: Table;
+  readonly groupStoreTable: Table;
 }
 
 export class UNSTestingStack extends Stack {

@@ -1,7 +1,7 @@
 /* eslint-disable vitest/no-standalone-expect */
 import { Given, When } from '@cucumber/cucumber';
 import { NotificationDispatchedStateEnum, NotificationProcessingStateEnum } from '@common/models';
-import { GetNotificationResponseSchema, GetNotificationStatusResponse } from '@common/models/interfaces';
+import { GetNotificationResponseSchema, GetNotificationStatusResponseSchema } from '@common/models/interfaces';
 import z from 'zod';
 import { iocGetNotificationDynamoRepository } from '@common/ioc';
 import { addNotificationStatusAssertions, generateTestCampaignID } from '@test/e2e/helpers/campaign';
@@ -121,7 +121,7 @@ When('I attempt to get the status of a notification', async function (this: Cust
     await waitFor(
       async () => {
         await this.sendRequest('GET');
-        const events = z.array(GetNotificationStatusResponse).parse(this.result?.body);
+        const events = z.array(GetNotificationStatusResponseSchema).parse(this.result?.body);
         const hasExpectedStatuses = expectedStatuses.every((status) =>
           events.some((event) => event.NotificationID === this.notificationID && event.Status === status)
         );

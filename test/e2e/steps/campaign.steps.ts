@@ -1,6 +1,6 @@
 import { mockCampaignRecord } from '@common/repositories';
 import { NotificationProcessingStateEnum } from '@common/models';
-import { GetCampaignStatusResponse, PostGroupMessageResponseSchema } from '@common/models/interfaces';
+import { GetCampaignStatusResponseSchema, PostGroupMessageResponseSchema } from '@common/models/interfaces';
 import { Given, When } from '@cucumber/cucumber';
 import {
   waitForCampaignStatus,
@@ -38,7 +38,7 @@ When('I attempt to get the campaign status', async function (this: CustomWorld) 
 
   await this.sendRequest('GET');
   this.assertions.push((body) => {
-    GetCampaignStatusResponse.parse(body);
+    GetCampaignStatusResponseSchema.parse(body);
   });
 });
 
