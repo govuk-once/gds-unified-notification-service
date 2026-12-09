@@ -268,6 +268,51 @@ describe('PostMessage Handler', async () => {
     expect(serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch).not.toHaveBeenCalled();
   });
 
+  it('should return 202 when idempotency check is enabled and no notification IDs exist', async () => {
+    // Arrange
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockResolvedValue(null);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(202);
+    expect(serviceMocks.notificationsDynamoRepositoryMock.getRecord).toHaveBeenCalledWith(message.NotificationID);
+  });
+
+  it('should reject a mixed batch and list only the existing notification IDs', async () => {
+    // Arrange
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+    // One of the message is a record in Notification Repository
+    const existingMessage = { ...message, NotificationTitle: 'Existing notification' };
+    const existingRecord = { ...existingMessage, OrganisationID: 'ORG01', Events: [] };
+    const newMessage = {
+      ...message,
+      NotificationID: '6be48fa7-7a49-46c4-9730-792c105daf6b',
+      NotificationTitle: 'New notification',
+    };
+    const eventWithMixedBatch = mockAPIPostMessageEvent([existingMessage, newMessage]) as unknown as EventType;
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockImplementation((notificationID) =>
+      Promise.resolve(notificationID === existingMessage.NotificationID ? existingRecord : null)
+    );
+
+    // Act
+    const result = await handler(eventWithMixedBatch, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(409);
+    expect(JSON.parse(result.body)).toEqual({
+      Status: 409,
+      HttpError: 'Conflict',
+      Errors: [`NotificationID already exists: ${existingMessage.NotificationID}`],
+    });
+    expect(serviceMocks.notificationsDynamoRepositoryMock.getRecord).toHaveBeenCalledTimes(2);
+    expect(serviceMocks.analyticsServiceMock.publishMultipleEvents).not.toHaveBeenCalled();
+    expect(serviceMocks.processingQueueServiceMock.publishMessageBatch).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch).not.toHaveBeenCalled();
+  });
+
   it('should send VALIDATED_API_CALL event to analytics queue.', async () => {
     // Act
     await handler(event, context);
