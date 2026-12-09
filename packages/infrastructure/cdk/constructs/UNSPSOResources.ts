@@ -599,7 +599,7 @@ export class UNSPSOResource extends Construct {
       resultsCacheTtl: Duration.seconds(0),
     });
 
-    // Define API Gateway
+    // Define API Gateway + Creates a CF distribution for the API Gateway
     this.gateway = new UNSAPIGatewayGateway(this, config, {
       name: [`pso`],
       description: `API Gateway for PSOs`,

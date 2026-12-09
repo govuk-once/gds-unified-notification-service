@@ -112,12 +112,19 @@ Deploy-time flags (`config.featureFlag` in [`config.ts`](/packages/infrastructur
 | --- | --- |
 | `adminPortal` | Whether admin portal resources are deployed (`env !== 'prod'`) |
 | `messageRetention` | The default value `cdk.predeploy.ssm.ts` writes for `config/featureFlag/messageRetention` when first creating it (`env !== 'prod'`) |
+| `additionalIdempotencyCheck` | The default value `cdk.predeploy.ssm.ts` writes for `config/featureFlag/additionalIdempotencyCheck` when first creating it (`env === 'dev'`) |
 
-Runtime SSM flag: `config/featureFlag/messageRetention` — `false` in production, `true` elsewhere. Because predeploy never overwrites an existing value, a flag flipped by hand stays flipped.
+Runtime SSM flags:
+
+- `config/featureFlag/messageRetention` — `false` in production, `true` elsewhere. The flag can be changed in SSM without redeploying.
+- `config/featureFlag/additionalIdempotencyCheck` — defaults to `true` when first created in `dev` and `false` in other environments.
+
+For both flags, predeploy only creates the parameter when it does not already exist. A value changed by hand in SSM is preserved across deploys.
 
 | Runtime flag | When `false` | When `true` |
 | --- | --- | --- |
 | `messageRetention` | A request with `ExpiresInDays` is rejected (400 `unexpected ExpiresInDays`) | `ExpiresInDays` is validated against the organisation's [retention window](#message-retention) |
+| `additionalIdempotencyCheck` | [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts) skips the extra notification lookup | [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts) looks up each `NotificationID` in DynamoDB before publishing analytics or processing; if one or more records already exist, the whole request is rejected with `409 Conflict` and lists the duplicate IDs |
 
 Request-side enforcement is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`.
 

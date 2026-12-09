@@ -83,7 +83,7 @@ jobs:
     secrets: inherit
 
   releaseProduction:
-    needs: release
+    needs: [release, releaseStaging]
     name: Deploy to production
     uses: ./.github/workflows/_deploy.yml
     with:
