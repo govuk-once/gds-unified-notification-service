@@ -12,6 +12,7 @@ import {
   mockUnauthorizedPsoAPIEvent,
 } from '@test/mocks';
 import { Context } from 'aws-lambda';
+import { FeatureFlags } from '@common/services/interfaces/featureFlags';
 
 vi.mock('@aws-lambda-powertools/logger', { spy: true });
 vi.mock('@aws-lambda-powertools/metrics', { spy: true });
@@ -33,11 +34,17 @@ describe('PostMessage Handler', async () => {
   let event: EventType;
 
   const message = mockIMessage_NoOrgID();
+  const defaultFeatureFlags: FeatureFlags = {
+    messageRetention: true,
+    additionalIdempotencyCheck: false,
+  };
+  let featureFlags = defaultFeatureFlags;
 
   beforeEach(() => {
     // Reset all mock
     vi.resetAllMocks();
     vi.useRealTimers();
+    featureFlags = defaultFeatureFlags;
 
     // Test fixtures
     context = mockEventContext('postMessage');
@@ -49,6 +56,7 @@ describe('PostMessage Handler', async () => {
     // Mocking retrieving store apiKey
     instance = new PostMessage(serviceMocks.configurationServiceMock, observabilityMocks, () => ({
       analyticsService: Promise.resolve(serviceMocks.analyticsServiceMock),
+      featureFlags: Promise.resolve(featureFlags),
       notificationsDynamoRepository: Promise.resolve(serviceMocks.notificationsDynamoRepositoryMock),
       processingQueue: Promise.resolve(serviceMocks.processingQueueServiceMock),
       validationService: Promise.resolve(serviceMocks.validationServiceMock),
@@ -241,6 +249,80 @@ describe('PostMessage Handler', async () => {
       [{ ...message, OrganisationID: 'ORG01', APIGWExtendedID: event.requestContext.requestId }],
       NotificationStateEnum.VALIDATED_API_CALL
     );
+  });
+
+  it('should return 409 and skip processing when a notification ID already exists', async () => {
+    // Arrange
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+    const existingRecord = { ...message, OrganisationID: 'ORG01', Events: [] };
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockResolvedValue(existingRecord);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(409);
+    expect(JSON.parse(result.body)).toEqual({
+      Status: 409,
+      HttpError: 'Conflict',
+      Errors: [`NotificationID already exists: ${message.NotificationID}`],
+    });
+    expect(serviceMocks.analyticsServiceMock.publishMultipleEvents).not.toHaveBeenCalled();
+    expect(serviceMocks.processingQueueServiceMock.publishMessageBatch).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch).not.toHaveBeenCalled();
+  });
+
+  it('should skip the DynamoDB lookup when additional idempotency check is disabled', async () => {
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(202);
+    expect(serviceMocks.notificationsDynamoRepositoryMock.getRecord).not.toHaveBeenCalled();
+  });
+
+  it('should return 202 when idempotency check is enabled and no notification IDs exist', async () => {
+    // Arrange
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockResolvedValue(null);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(202);
+    expect(serviceMocks.notificationsDynamoRepositoryMock.getRecord).toHaveBeenCalledWith(message.NotificationID);
+  });
+
+  it('should reject a mixed batch and list only the existing notification IDs', async () => {
+    // Arrange
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+    const existingMessage = { ...message, NotificationTitle: 'Existing notification' };
+    const newMessage = {
+      ...message,
+      NotificationID: '6be48fa7-7a49-46c4-9730-792c105daf6b',
+      NotificationTitle: 'New notification',
+    };
+    const eventWithMixedBatch = mockAPIPostMessageEvent([existingMessage, newMessage]) as unknown as EventType;
+    const existingRecord = { ...existingMessage, OrganisationID: 'ORG01', Events: [] };
+    vi.spyOn(serviceMocks.notificationsDynamoRepositoryMock, 'getRecord').mockImplementation((notificationID) =>
+      Promise.resolve(notificationID === existingMessage.NotificationID ? existingRecord : null)
+    );
+
+    // Act
+    const result = await handler(eventWithMixedBatch, context);
+
+    // Assert
+    expect(result.statusCode).toEqual(409);
+    expect(JSON.parse(result.body)).toEqual({
+      Status: 409,
+      HttpError: 'Conflict',
+      Errors: [`NotificationID already exists: ${existingMessage.NotificationID}`],
+    });
+    expect(serviceMocks.notificationsDynamoRepositoryMock.getRecord).toHaveBeenCalledTimes(2);
+    expect(serviceMocks.analyticsServiceMock.publishMultipleEvents).not.toHaveBeenCalled();
+    expect(serviceMocks.processingQueueServiceMock.publishMessageBatch).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch).not.toHaveBeenCalled();
   });
 
   it('should return a status 202 and list of NotificationIDs when call is successful.', async () => {

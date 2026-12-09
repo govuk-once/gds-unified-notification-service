@@ -98,9 +98,13 @@ export class ConfigurationService extends BaseConfigurableValueService {
 
   public async getFeatureFlags(): Promise<FeatureFlags> {
     const messageRetentionFeatureFlag = await this.getParameter(SSMParameters.Config.FeatureFlags.MessageRetention);
+    const additionalIdempotencyCheckFeatureFlag = await this.getParameter(
+      SSMParameters.Config.FeatureFlags.AdditionalIdempotencyCheck
+    );
 
     return {
       messageRetention: messageRetentionFeatureFlag,
+      additionalIdempotencyCheck: additionalIdempotencyCheckFeatureFlag,
     };
   }
 }
