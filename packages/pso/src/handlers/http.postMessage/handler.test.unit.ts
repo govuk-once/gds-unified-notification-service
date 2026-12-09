@@ -12,7 +12,7 @@ import {
   mockUnauthorizedPsoAPIEvent,
 } from '@test/mocks';
 import { Context } from 'aws-lambda';
-import { config } from '@infra/cdk/config';
+import { FeatureFlags } from '@common/services/interfaces/featureFlags';
 
 vi.mock('@aws-lambda-powertools/logger', { spy: true });
 vi.mock('@aws-lambda-powertools/metrics', { spy: true });
@@ -20,13 +20,6 @@ vi.mock('@aws-lambda-powertools/tracer', { spy: true });
 
 vi.mock('@common/services', { spy: true });
 vi.mock('@common/repositories', { spy: true });
-vi.mock('@infra/cdk/config', () => ({
-  config: {
-    featureFlag: {
-      additionalIdempotencyCheck: false,
-    },
-  },
-}));
 
 describe('PostMessage Handler', async () => {
   let instance: PostMessage;
@@ -41,11 +34,19 @@ describe('PostMessage Handler', async () => {
   let event: EventType;
 
   const message = mockIMessage_NoOrgID();
+  const defaultFeatureFlags: FeatureFlags = {
+    channelControls: true,
+    deeplinkUrl: true,
+    messageRetention: true,
+    additionalIdempotencyCheck: false,
+  };
+  let featureFlags = defaultFeatureFlags;
 
   beforeEach(() => {
     // Reset all mock
     vi.resetAllMocks();
     vi.useRealTimers();
+    featureFlags = defaultFeatureFlags;
 
     // Test fixtures
     context = mockEventContext('postMessage');
@@ -54,11 +55,10 @@ describe('PostMessage Handler', async () => {
     // Mock SSM store and services responses
     mockServicesExpectedBehaviour(serviceMocks);
 
-    config.featureFlag.additionalIdempotencyCheck = false;
-
     // Mocking retrieving store apiKey
     instance = new PostMessage(serviceMocks.configurationServiceMock, observabilityMocks, () => ({
       analyticsService: Promise.resolve(serviceMocks.analyticsServiceMock),
+      featureFlags: Promise.resolve(featureFlags),
       notificationsDynamoRepository: Promise.resolve(serviceMocks.notificationsDynamoRepositoryMock),
       processingQueue: Promise.resolve(serviceMocks.processingQueueServiceMock),
       validationService: Promise.resolve(serviceMocks.validationServiceMock),
@@ -244,7 +244,8 @@ describe('PostMessage Handler', async () => {
 
   it('should return 409 and skip processing when a notification ID already exists', async () => {
     // Arrange
-    config.featureFlag.additionalIdempotencyCheck = true;
+    featureFlags = { ...defaultFeatureFlags, additionalIdempotencyCheck: true };
+
     const existingRecord = {
       ...message,
       OrganisationID: 'ORG01',

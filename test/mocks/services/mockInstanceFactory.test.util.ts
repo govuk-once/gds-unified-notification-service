@@ -202,6 +202,7 @@ export const ServiceSpies = async (
     channelControls: true,
     deeplinkUrl: true,
     messageRetention: true,
+    additionalIdempotencyCheck: false,
   }) as Mocked<ValidationService>;
 
   return {

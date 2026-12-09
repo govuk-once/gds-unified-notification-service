@@ -3,6 +3,7 @@ import {
   AnalyticsService,
   APIHandler,
   ConfigurationService,
+  FeatureFlags,
   HandlerDependencies,
   IMessageRecord,
   iocGetAnalyticsService,
@@ -23,7 +24,6 @@ import { ValidationService } from '@common/services/validationService';
 import { IMessage, IValidateMessageSchema } from '@common/models/interfaces';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
-import { config } from '@infra/cdk/config';
 
 const requestBodySchema = z
   .array(IValidateMessageSchema.strict())
@@ -90,6 +90,7 @@ export class PostMessage extends APIHandler<
   public authorizerSchema = authorizerSchema;
 
   public analyticsService!: AnalyticsService;
+  public featureFlags!: FeatureFlags;
   public notificationsDynamoRepository!: NotificationsDynamoRepository;
   public processingQueue!: ProcessingQueueService;
   public validationService!: ValidationService;
@@ -125,8 +126,7 @@ export class PostMessage extends APIHandler<
     this.validationService.messageValidation(messages, organisationConfig);
 
     // Checks for existing notifications inside of DynamoDB to prevent duplicate submissions
-    const { featureFlag } = config;
-    if (featureFlag.additionalIdempotencyCheck) {
+    if (this.featureFlags.additionalIdempotencyCheck) {
       const existingRecords = await Promise.all(
         messages.map((msg) => this.notificationsDynamoRepository.getRecord(msg.NotificationID))
       );
@@ -180,6 +180,7 @@ export class PostMessage extends APIHandler<
 
 export const handler = new PostMessage(iocGetConfigurationService(), iocGetObservabilityService(), () => ({
   analyticsService: iocGetAnalyticsService(),
+  featureFlags: iocGetConfigurationService().getFeatureFlags(),
   notificationsDynamoRepository: iocGetNotificationDynamoRepository(),
   processingQueue: iocGetProcessingQueueService(),
   validationService: iocGetValidationService(),

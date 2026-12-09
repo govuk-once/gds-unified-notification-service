@@ -109,18 +109,19 @@ These are read at **synth time**. `UNSCommon` only creates the Chatbot subscript
 
 The newer message fields are gated twice:
 
-1. **Deploy-time (`config.featureFlag`)**: `groups`, `deeplinkUrl`, `messageRetention` and `channelControls` are all `env !== 'prod'`.
+1. **Deploy-time (`config.featureFlag`)**: `groups`, `deeplinkUrl`, `messageRetention` and `channelControls` are all `env !== 'prod'`. `additionalIdempotencyCheck` defaults to `true` only in `dev`.
    - `groups` controls whether the group resources are **deployed** at all: the GroupStore table, `groupprocessing` queue, `postGroupMessage`, `groupProcessingWorker`, the Flex group routes and the group dashboard.
-   - The other three set the **default value** that `cdk.predeploy.ssm.ts` gives the matching SSM flag when it first creates it.
-2. **Runtime SSM flags**: `config/featureFlag/deeplinkUrl`, `config/featureFlag/channelControls`, `config/featureFlag/messageRetention`. These come out as `false` in production and `true` elsewhere. Because predeploy never overwrites an existing value, a flag flipped by hand stays flipped.
+   - The other flags set the **default value** that `cdk.predeploy.ssm.ts` gives the matching SSM parameter when it first creates it.
+2. **Runtime SSM flags**: `config/featureFlag/deeplinkUrl`, `config/featureFlag/channelControls`, `config/featureFlag/messageRetention` and `config/featureFlag/additionalIdempotencyCheck`. The first three default to `false` in production and `true` elsewhere; `additionalIdempotencyCheck` defaults to `true` only in `dev`. Because predeploy never overwrites an existing value, a flag changed in SSM stays changed.
 
 | Runtime flag | When `false` | When `true` |
 | --- | --- | --- |
 | `deeplinkUrl` | A request with `DeeplinkURL` is rejected (400 `unexpected DeeplinkURL`). Dispatch drops any `DeeplinkURL` and uses the template | `DeeplinkURL` is validated against the organisation's [deeplink allow-list](#deeplink-allow-list) and sent to the provider |
 | `channelControls` | A request with `Channel` is rejected (400 `unexpected Channel`). Dispatch drops `Channel` | `Channel` must be in the organisation's [allowed channels](#channels) |
 | `messageRetention` | A request with `ExpiresInDays` is rejected (400 `unexpected ExpiresInDays`) | `ExpiresInDays` is validated against the organisation's [retention window](#message-retention) |
+| `additionalIdempotencyCheck` | `postMessage` skips the extra lookup for existing notification records | Before processing, `postMessage` checks whether each `NotificationID` already exists; existing IDs are rejected with `409 Conflict` |
 
-Request-side enforcement is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`. Dispatch-side stripping is in [`sqs.dispatch`](/packages/pso/src/handlers/sqs.dispatch/handler.ts).
+Request-side enforcement for the message fields is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`. The idempotency check is in [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts). Dispatch-side stripping is in [`sqs.dispatch`](/packages/pso/src/handlers/sqs.dispatch/handler.ts).
 
 > Flipping a flag off while messages are in flight is safe: dispatch strips the gated fields rather than failing.
 
