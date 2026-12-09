@@ -1,6 +1,7 @@
 export * from './BadGatewayError';
 export * from './BadRequestError';
 export * from './BaseError';
+export * from './ConflictError';
 export * from './ExpectationFailedError';
 export * from './InternalServerError';
 export * from './NotFoundError';
