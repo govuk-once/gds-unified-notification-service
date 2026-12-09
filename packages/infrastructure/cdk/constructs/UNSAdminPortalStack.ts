@@ -14,6 +14,8 @@ import { Construct } from 'constructs';
 import { resolve } from 'node:path';
 
 export class UNSAdminPortalStack extends Stack {
+  public readonly cloudFront: UNSCloudFrontConstruct;
+
   constructor(
     scope: Construct,
     id: string,
@@ -70,7 +72,7 @@ export class UNSAdminPortalStack extends Stack {
       basePath: '/api',
     }).GET(`getStatusV1`, `/v1/status`, getHealthcheck.integration);
 
-    new UNSCloudFrontConstruct(this, config, {
+    this.cloudFront = new UNSCloudFrontConstruct(this, config, {
       name: ['portal', 'cloudfront'],
       domain: 'portal',
       defaultOrigin: {

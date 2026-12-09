@@ -53,7 +53,10 @@ export class UNSCloudFrontConstruct extends Construct {
   protected domainConfig(config: EnvVars, props: UNSCloudFrontConstructProps) {
     const { namingHelper } = config.utils;
     const rootDomain = config.ssm.hostedZoneName;
-    const subdomain = props.domain ? (config.isPersistentEnv ? props.domain : namingHelper(props.domain)) : null;
+    let subdomain: string | null = null;
+    if (props.domain) {
+      subdomain = config.isPersistentEnv ? props.domain : namingHelper(props.domain);
+    }
     const fullDomain = subdomain ? `${subdomain}.${rootDomain}` : null;
 
     const hostedZone = rootDomain
