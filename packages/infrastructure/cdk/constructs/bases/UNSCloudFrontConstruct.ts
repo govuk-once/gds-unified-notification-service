@@ -11,6 +11,7 @@ import {
   OriginRequestPolicy,
   PriceClass,
   ResponseHeadersPolicy,
+  SecurityPolicyProtocol,
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
 import { RestApiOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
@@ -156,6 +157,10 @@ export class UNSCloudFrontConstruct extends Construct {
       certificate,
       domainNames: fullDomain ? [fullDomain] : [],
       webAclId: props.waf?.cloudfrontWebAclArn,
+      // CKV_AWS_174: TLS 1.2 required when a custom ACM certificate is configured.
+      // Sandboxes without a custom domain/cert cannot set this (CloudFront restriction);
+      // those cases are suppressed globally in .checkov.yaml.
+      minimumProtocolVersion: certificate ? SecurityPolicyProtocol.TLS_V1_2_2021 : undefined,
       additionalBehaviors: {
         [props.defaultOrigin.pathPattern]: defaultBehavior,
       },

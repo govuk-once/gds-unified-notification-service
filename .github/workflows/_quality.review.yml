@@ -102,7 +102,7 @@ jobs:
         with:
           output_format: cli,sarif
           output_file_path: console,results.sarif
-          soft_fail: true
+          soft_fail_on: LOW,MEDIUM,INFO
           framework: cloudformation
           directory: packages/infrastructure/cdk/cdk.out/
           config_file: .checkov.yaml
