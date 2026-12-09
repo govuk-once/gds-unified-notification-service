@@ -7,7 +7,7 @@ import { UNSSMWriterProvider } from '@infra/cdk/constructs/customResourceFnsCons
 import { UNSCommon } from '@infra/cdk/constructs/UNSCommon';
 import { UNSOrganisationsCommon } from '@infra/cdk/constructs/UNSOrganisations';
 import { getConsumers } from '@infra/cdk/consumers/consumers';
-import { applyCheckovSkipsRecursive, applyCheckovSkipsS3Bucket } from '@infra/cdk/utils/applyCheckovSkip';
+import { applyCheckovSkipsS3Bucket } from '@infra/cdk/utils/applyCheckovSkip';
 import { applyDataProtectionTag } from '@infra/cdk/utils/applyDataProtectionTag';
 import { applyExposureTag } from '@infra/cdk/utils/applyExposureTag';
 import { applyPiiTag } from '@infra/cdk/utils/applyPiiTag';
@@ -590,7 +590,7 @@ export class UNSPSOResource extends Construct {
       resultsCacheTtl: Duration.seconds(0),
     });
 
-    // Define API Gateway
+    // Define API Gateway + Creates a CF distribution for the API Gateway
     this.gateway = new UNSAPIGatewayGateway(this, config, {
       name: [`pso`],
       description: `API Gateway for PSOs`,
