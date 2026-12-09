@@ -9,6 +9,7 @@ export interface TagProps {
   colour?: TagColour;
 }
 
-export const Tag = ({ text, colour }: TagProps) => (
-  <strong class={`govuk-tag${colour ? ` govuk-tag--${colour}` : ''}`}>{text}</strong>
-);
+export const Tag = ({ text, colour }: TagProps) => {
+  const cls = colour ? `govuk-tag govuk-tag--${colour}` : 'govuk-tag';
+  return <strong class={cls}>{text}</strong>;
+};

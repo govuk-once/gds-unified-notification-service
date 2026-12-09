@@ -20,8 +20,8 @@ const POINTS_BY_PERIOD: Record<StatsPeriod, number> = { '24h': 8, '7d': 7, '30d'
 const seededSequence = (seed: number) => {
   let a = seed;
   return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
+    a = Math.trunc(a);
+    a = Math.trunc(a + 0x6d2b79f5);
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -120,11 +120,10 @@ export const getOrganisationStats = (
   signal?: AbortSignal
 ): Promise<OrganisationStats> =>
   stubCall(() => {
-    const org = organisations.find((o) => o.OrganisationID === orgId);
-    if (!org) {
+    if (!organisations.some((o) => o.OrganisationID === orgId)) {
       notFound('Organisation', orgId);
     }
-    const seed = orgId.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    const seed = orgId.split('').reduce((acc, c) => acc + (c.codePointAt(0) ?? 0), 0);
     const series = buildSeries(period, 40_000, seed);
     const totals = sumSeries(series);
     return {

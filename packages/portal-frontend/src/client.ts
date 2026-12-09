@@ -13,18 +13,18 @@ const islands: Record<string, () => Promise<{ default: unknown }>> = {
 
 const islandElements = document.querySelectorAll<HTMLElement>('[data-island]');
 if (islandElements.length > 0) {
-  void (async () => {
-    const { h, hydrate } = await import('preact');
-    for (const el of islandElements) {
+  const { h, hydrate } = await import('preact');
+  await Promise.all(
+    Array.from(islandElements).map(async (el) => {
       const name = el.dataset.island;
       const loader = name ? islands[name] : undefined;
       if (!loader) {
         console.error(`No island registered for data-island="${name ?? ''}"`);
-        continue;
+        return;
       }
       const { default: Component } = (await loader()) as { default: (props: unknown) => unknown };
       const props = JSON.parse(el.dataset.props ?? '{}') as Record<string, unknown>;
-      hydrate(h(Component as never, props), el);
-    }
-  })();
+      hydrate(h(Component, props), el);
+    })
+  );
 }

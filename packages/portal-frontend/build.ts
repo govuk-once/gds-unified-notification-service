@@ -26,13 +26,17 @@ const main = async () => {
     console.error('No page files found under src/pages/**/*.tsx');
     process.exit(1);
   }
-  for (const file of pageFiles) {
-    const { default: Page } = (await import(join(HERE, file))) as { default: FunctionComponent<Record<string, never>> };
-    const outPath = join(OUT, relative('src/pages', file).replace(/\.tsx$/, '.html'));
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, '<!DOCTYPE html>' + renderToStaticMarkup(h(Page, {})));
-    console.log(`  rendered ${relative(OUT, outPath)}`);
-  }
+  await Promise.all(
+    pageFiles.map(async (file) => {
+      const { default: Page } = (await import(join(HERE, file))) as {
+        default: FunctionComponent<Record<string, never>>;
+      };
+      const outPath = join(OUT, relative('src/pages', file).replace(/\.tsx$/, '.html'));
+      mkdirSync(dirname(outPath), { recursive: true });
+      writeFileSync(outPath, '<!DOCTYPE html>' + renderToStaticMarkup(h(Page, {})));
+      console.log(`  rendered ${relative(OUT, outPath)}`);
+    })
+  );
 
   // Bundle the browser entry (govuk-frontend component init + island hydration loader).
   // Islands are dynamically imported in client.ts, so splitting keeps each one its own chunk —

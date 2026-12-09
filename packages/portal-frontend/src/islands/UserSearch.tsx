@@ -81,6 +81,9 @@ export default function UserSearch({ initialFilters, initialResult }: UserSearch
     return `?${params.toString()}`;
   };
 
+  const start = result.Items.length ? result.Offset + 1 : 0;
+  const countSummary = `Showing ${start} to ${result.Offset + result.Items.length} of ${result.TotalCount} users`;
+
   return (
     <form
       method="get"
@@ -92,7 +95,7 @@ export default function UserSearch({ initialFilters, initialResult }: UserSearch
     >
       <div class="govuk-grid-row portal-filter-row">
         <div class="govuk-form-group">
-          <label class="govuk-label" for="search">
+          <label class="govuk-label" htmlFor="search">
             Search by name or email
           </label>
           <input
@@ -105,7 +108,7 @@ export default function UserSearch({ initialFilters, initialResult }: UserSearch
           />
         </div>
         <div class="govuk-form-group">
-          <label class="govuk-label" for="role">
+          <label class="govuk-label" htmlFor="role">
             Role
           </label>
           <select
@@ -124,7 +127,7 @@ export default function UserSearch({ initialFilters, initialResult }: UserSearch
           </select>
         </div>
         <div class="govuk-form-group">
-          <label class="govuk-label" for="status">
+          <label class="govuk-label" htmlFor="status">
             Status
           </label>
           <select
@@ -150,9 +153,7 @@ export default function UserSearch({ initialFilters, initialResult }: UserSearch
       </div>
 
       <p class="govuk-body" aria-live="polite">
-        {loading
-          ? 'Loading…'
-          : `Showing ${result.Items.length ? result.Offset + 1 : 0} to ${result.Offset + result.Items.length} of ${result.TotalCount} users`}
+        {loading ? 'Loading…' : countSummary}
       </p>
 
       <Table<User>

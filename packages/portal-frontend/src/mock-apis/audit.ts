@@ -54,7 +54,7 @@ export const getOrganisationAuditEvents = (
   }, signal);
 
 const toCsvRow = (values: (string | undefined)[]): string =>
-  values.map((v) => `"${(v ?? '').replace(/"/g, '""')}"`).join(',');
+  values.map((v) => `"${(v ?? '').replaceAll('"', '""')}"`).join(',');
 
 export const exportAuditEvents = (filters: AuditEventFilters = {}, signal?: AbortSignal): Promise<string> =>
   stubCall(() => {

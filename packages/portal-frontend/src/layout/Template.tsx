@@ -32,12 +32,6 @@ export const Template = ({
   viewingOrganisationName = 'Platform view',
   children,
 }: TemplateProps) => {
-  // A user can hold several role assignments (e.g. SuperAdmin *and* scoped Admin roles elsewhere);
-  // the header tag shows the highest-privilege one, matching the wireframes' single-tag display.
-  const highestRole = currentUser?.RoleAssignments.some((r) => r.Role === 'SuperAdmin')
-    ? 'SuperAdmin'
-    : currentUser?.RoleAssignments[0]?.Role;
-
   return (
     <html lang="en" class="govuk-template">
       <head>

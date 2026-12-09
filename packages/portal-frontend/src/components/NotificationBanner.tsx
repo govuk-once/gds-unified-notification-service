@@ -17,9 +17,9 @@ export const NotificationBanner = ({ type = 'important', title, heading, childre
   const resolvedTitle = title ?? (type === 'success' ? 'Success' : 'Important');
 
   return (
-    <div
+    <section
       class={`govuk-notification-banner${type === 'success' ? ' govuk-notification-banner--success' : ''}`}
-      role={type === 'success' ? 'alert' : 'region'}
+      role={type === 'success' ? 'alert' : undefined}
       aria-labelledby={titleId}
       data-module="govuk-notification-banner"
     >
@@ -32,6 +32,6 @@ export const NotificationBanner = ({ type = 'important', title, heading, childre
         {heading && <h3 class="govuk-notification-banner__heading">{heading}</h3>}
         {children}
       </div>
-    </div>
+    </section>
   );
 };
