@@ -201,9 +201,8 @@ describe('Dispatch QueueHandler', async () => {
     expect(serviceMocks.analyticsServiceMock.publishEvent).toHaveBeenCalledTimes(2);
   });
 
-  it('should trigger notification service for valid messages - with deeplink when feature flag is on', async () => {
+  it('should trigger notification service for valid messages - with deeplink', async () => {
     // Arrange
-    mockParameterStore[SSMParameters.Config.FeatureFlags.DeepLinkUrl.Path] = 'true';
     const messageWithDeeplink = { ...message, DeeplinkURL: 'govuk://travel' };
     const event = mockQueueEvent(messageWithDeeplink);
     serviceMocks.notificationServiceMock.send.mockResolvedValue({

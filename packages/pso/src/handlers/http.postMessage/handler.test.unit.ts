@@ -35,8 +35,6 @@ describe('PostMessage Handler', async () => {
 
   const message = mockIMessage_NoOrgID();
   const defaultFeatureFlags: FeatureFlags = {
-    channelControls: true,
-    deeplinkUrl: true,
     messageRetention: true,
     additionalIdempotencyCheck: false,
   };

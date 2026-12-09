@@ -66,7 +66,7 @@ export class UNSCommon extends Construct {
   public readonly dynamodb: {
     readonly messages: UNSDynamoDb;
     readonly campaigns: UNSDynamoDb;
-    readonly groupStore?: UNSDynamoDb;
+    readonly groupStore: UNSDynamoDb;
   };
 
   public readonly queues: {
@@ -232,39 +232,35 @@ export class UNSCommon extends Construct {
     applyExposureTag(campaignsTable, 'Isolated');
     applyPiiTag(campaignsTable, 'false');
 
-    const groupStoreTable = config.featureFlag.groups
-      ? new UNSDynamoDb(this, config, {
-          name: ['groupStore'],
-          partitionKey: 'GroupID',
-          partitionKeyType: AttributeType.STRING,
-          sortKey: 'PushID',
-          sortKeyType: AttributeType.STRING,
+    const groupStoreTable = new UNSDynamoDb(this, config, {
+      name: ['groupStore'],
+      partitionKey: 'GroupID',
+      partitionKeyType: AttributeType.STRING,
+      sortKey: 'PushID',
+      sortKeyType: AttributeType.STRING,
 
-          pointInTimeRecovery: true,
-          resources: {
-            kms: this.kms,
-          },
-          globalSecondaryIndexes: [
-            {
-              name: 'PushIDIndex',
-              hashKey: 'PushID',
-              rangeKey: 'Date',
-              projectionType: ProjectionType.ALL,
-            },
-            {
-              name: 'CompositeIDIndex',
-              hashKey: 'CompositeID',
-              rangeKey: 'Date',
-              projectionType: ProjectionType.ALL,
-            },
-          ],
-        })
-      : undefined;
+      pointInTimeRecovery: true,
+      resources: {
+        kms: this.kms,
+      },
+      globalSecondaryIndexes: [
+        {
+          name: 'PushIDIndex',
+          hashKey: 'PushID',
+          rangeKey: 'Date',
+          projectionType: ProjectionType.ALL,
+        },
+        {
+          name: 'CompositeIDIndex',
+          hashKey: 'CompositeID',
+          rangeKey: 'Date',
+          projectionType: ProjectionType.ALL,
+        },
+      ],
+    });
 
-    if (groupStoreTable) {
-      applyExposureTag(groupStoreTable, 'Isolated');
-      applyPiiTag(groupStoreTable, 'false');
-    }
+    applyExposureTag(groupStoreTable, 'Isolated');
+    applyPiiTag(groupStoreTable, 'false');
 
     this.dynamodb = {
       messages: messagesTable,
@@ -309,11 +305,7 @@ export class UNSCommon extends Construct {
       // DynamoDB Tables
       [SSMParameters.Table.Message.Attributes.Path]: this.dynamodb.messages.attributes,
       [SSMParameters.Table.Campaigns.Attributes.Path]: this.dynamodb.campaigns.attributes,
-      ...(config.featureFlag.groups && this.dynamodb.groupStore
-        ? {
-            [SSMParameters.Table.GroupStore.Attributes.Path]: this.dynamodb.groupStore?.attributes,
-          }
-        : {}),
+      [SSMParameters.Table.GroupStore.Attributes.Path]: this.dynamodb.groupStore.attributes,
       //
 
       // Queues

@@ -129,6 +129,10 @@ export const config = {
       account: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Flex.Account.Path}`, null),
       vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Vpce.Path}`, []),
     },
+    flexEvo: {
+      account: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Flex.Evo.Account.Path}`, null),
+      vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Evo.Vpce.Path}`, []),
+    },
     udp: {
       sm: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Config.UDP.SM.Path}`, null),
       kms: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Config.UDP.KMS.Path}`, null),
@@ -155,15 +159,11 @@ export const config = {
     ),
   },
 
-  // Feature flag for travel alerts and deeplinkUrls
   featureFlag: {
     adminPortal: env !== 'prod',
     messageRetention: env !== 'prod',
     additionalIdempotencyCheck: env === 'dev',
-    // Following feature flags are now to be enabled across the board
-    groups: true,
-    deeplinkUrl: true,
-    channelControls: true,
+    flexEvo: env === 'dev',
   },
 
   // VPC

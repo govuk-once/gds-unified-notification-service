@@ -77,7 +77,7 @@ Before processing a batch, each SQS stage checks `config/common/enabled` and the
 | --- | --- | --- |
 | `content/allowed/protocols` | `govuk:,https:` | URL protocols allowed inside `MessageBody` |
 | `content/allowed/urlHostnames` | `*.gov.uk` | Hostnames allowed inside `MessageBody` |
-| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id:{id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
+| `notification/deeplinkTemplate` | `govuk://app.gov.uk/notificationcentre/detail?id={id}` | Default push deeplink; `{id}` is replaced with the `NotificationID` |
 
 ### Groups
 
@@ -107,23 +107,27 @@ These are read at **synth time**. `UNSCommon` only creates the Chatbot subscript
 
 ## Feature flags
 
-The newer message fields are gated twice:
+Deploy-time flags (`config.featureFlag` in [`config.ts`](/packages/infrastructure/cdk/config.ts)):
 
-1. **Deploy-time (`config.featureFlag`)**: `groups`, `deeplinkUrl`, `messageRetention` and `channelControls` are all `env !== 'prod'`. `additionalIdempotencyCheck` defaults to `true` only in `dev`.
-   - `groups` controls whether the group resources are **deployed** at all: the GroupStore table, `groupprocessing` queue, `postGroupMessage`, `groupProcessingWorker`, the Flex group routes and the group dashboard.
-   - The other flags set the **default value** that `cdk.predeploy.ssm.ts` gives the matching SSM parameter when it first creates it.
-2. **Runtime SSM flags**: `config/featureFlag/deeplinkUrl`, `config/featureFlag/channelControls`, `config/featureFlag/messageRetention` and `config/featureFlag/additionalIdempotencyCheck`. The first three default to `false` in production and `true` elsewhere; `additionalIdempotencyCheck` defaults to `true` only in `dev`. Because predeploy never overwrites an existing value, a flag changed in SSM stays changed.
+| Flag | What it controls |
+| --- | --- |
+| `adminPortal` | Whether admin portal resources are deployed (`env !== 'prod'`) |
+| `messageRetention` | The default value `cdk.predeploy.ssm.ts` writes for `config/featureFlag/messageRetention` when first creating it (`env !== 'prod'`) |
+| `additionalIdempotencyCheck` | The default value `cdk.predeploy.ssm.ts` writes for `config/featureFlag/additionalIdempotencyCheck` when first creating it (`env === 'dev'`) |
+
+Runtime SSM flags:
+
+- `config/featureFlag/messageRetention` — `false` in production, `true` elsewhere. The flag can be changed in SSM without redeploying.
+- `config/featureFlag/additionalIdempotencyCheck` — defaults to `true` when it is first created in a `dev` environment. It defaults to `false` in `stg`, `prod`, and environments that do not receive a deploy-time default override.
+
+For both flags, predeploy only creates the parameter when it does not already exist. A value changed by hand in SSM is preserved across deploys.
 
 | Runtime flag | When `false` | When `true` |
 | --- | --- | --- |
-| `deeplinkUrl` | A request with `DeeplinkURL` is rejected (400 `unexpected DeeplinkURL`). Dispatch drops any `DeeplinkURL` and uses the template | `DeeplinkURL` is validated against the organisation's [deeplink allow-list](#deeplink-allow-list) and sent to the provider |
-| `channelControls` | A request with `Channel` is rejected (400 `unexpected Channel`). Dispatch drops `Channel` | `Channel` must be in the organisation's [allowed channels](#channels) |
 | `messageRetention` | A request with `ExpiresInDays` is rejected (400 `unexpected ExpiresInDays`) | `ExpiresInDays` is validated against the organisation's [retention window](#message-retention) |
-| `additionalIdempotencyCheck` | `postMessage` skips the extra lookup for existing notification records | Before processing, `postMessage` checks whether each `NotificationID` already exists; existing IDs are rejected with `409 Conflict` |
+| `additionalIdempotencyCheck` | [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts) skips the extra notification lookup | [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts) looks up each `NotificationID` in DynamoDB before publishing analytics or processing; if one or more records already exist, the whole request is rejected with `409 Conflict` and lists the duplicate IDs |
 
-Request-side enforcement for the message fields is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`. The idempotency check is in [`postMessage`](/packages/pso/src/handlers/http.postMessage/handler.ts). Dispatch-side stripping is in [`sqs.dispatch`](/packages/pso/src/handlers/sqs.dispatch/handler.ts).
-
-> Flipping a flag off while messages are in flight is safe: dispatch strips the gated fields rather than failing.
+Request-side enforcement is in [`ValidationService.messageValidation`](/packages/core/src/services/validationService.ts), used by `postMessage` and `postGroupMessage`.
 
 ---
 
