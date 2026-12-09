@@ -109,7 +109,7 @@ export class UNSAlarmsStack extends Stack {
       lambdas: Object.entries(psoLambdas)
         .filter((entry): entry is [string, { functionName: string; timeoutMs: number }] => entry[1] !== undefined)
         .map(([name, { functionName, timeoutMs }]) => ({ name, functionName, timeoutMs })),
-      includeAccountScopedAlarms: true,
+      includeAccountScopedAlarms: !config.isEphemeral,
     });
 
     // Flex Alarms
