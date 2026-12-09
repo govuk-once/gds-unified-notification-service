@@ -101,15 +101,15 @@ export class UNSAlarmsStack extends Stack {
     });
 
     // PSO security alarms: Lambda throttling, timeout proximity, concurrency anomaly, IAM AccessDenied,
-    // and unqualified Lambda invocation. includeAccountScopedAlarms is set here (PSO) only — these
-    // are account-level detections routed via EventBridge, not per-service.
+    // and unqualified Lambda invocation. Account-scoped detections are skipped in ephemeral sandboxes
+    // to avoid creating a separate CloudWatch Logs resource policy for each sandbox deployment.
     this.securityAlarmsPSOConstruct = new UNSSecurityAlarmsConstruct(pso, config, {
       alertTopic,
       group: psoServiceName,
       lambdas: Object.entries(psoLambdas)
         .filter((entry): entry is [string, { functionName: string; timeoutMs: number }] => entry[1] !== undefined)
         .map(([name, { functionName, timeoutMs }]) => ({ name, functionName, timeoutMs })),
-      includeAccountScopedAlarms: true,
+      includeAccountScopedAlarms: !config.isEphemeral,
     });
 
     // Flex Alarms
