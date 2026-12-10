@@ -1,10 +1,11 @@
-import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execSync, spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { config, fromSSM } from './config';
 import SSMParameters from '@shared/ssmParameter';
 
-const dist = resolve(import.meta.dirname, '../../../dist/portal-frontend');
+const root = resolve(import.meta.dirname, '../../..');
+const dist = resolve(root, 'dist/portal-frontend');
 const { namespace } = config;
 
 const [bucketName, distributionId, cognitoDomain, clientId] = await Promise.all([
@@ -14,9 +15,23 @@ const [bucketName, distributionId, cognitoDomain, clientId] = await Promise.all(
   fromSSM(`/${namespace}/${SSMParameters.Portal.Cognito.UserPoolClientId.Path}`),
 ]);
 
-// Generate auth-config.json into the dist root so it's picked up by the s3 sync below.
-// The browser fetches this once per session to bootstrap the PKCE auth flow.
-writeFileSync(join(dist, 'auth-config.json'), JSON.stringify({ cognitoDomain, clientId }));
+if (!cognitoDomain || !clientId) {
+  throw new Error('Cognito SSM parameters missing — ensure CDK has been deployed before running frontend:sync');
+}
+
+// Build the frontend with Cognito config baked in via esbuild --define.
+// Runs in a child process so tsx picks up packages/portal-frontend/tsconfig.json (JSX settings)
+// rather than the CDK tsconfig. process.execPath is an absolute path (satisfies S4036); tsx/cli
+// is resolved via Node module resolution, not OS PATH.
+console.log('Building portal frontend...');
+const tsxCli = fileURLToPath(import.meta.resolve('tsx/cli'));
+const buildScript = resolve(import.meta.dirname, '../../portal-frontend/build.ts');
+const buildResult = spawnSync(process.execPath, [tsxCli, buildScript], {
+  stdio: 'inherit',
+  cwd: resolve(import.meta.dirname, '../../portal-frontend'),
+  env: { ...process.env, COGNITO_DOMAIN: cognitoDomain, CLIENT_ID: clientId },
+});
+if (buildResult.status !== 0) process.exit(buildResult.status ?? 1);
 
 console.log(`Syncing portal frontend to s3://${bucketName}`);
 

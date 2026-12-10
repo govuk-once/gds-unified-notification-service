@@ -5,9 +5,11 @@ export default function SignOutHandler() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    signOut().catch((err: unknown) => {
+    try {
+      signOut();
+    } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred during sign out');
-    });
+    }
   }, []);
 
   if (error) {

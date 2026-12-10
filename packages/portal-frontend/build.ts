@@ -49,6 +49,10 @@ const main = async () => {
     splitting: true,
     outdir: join(OUT, 'assets'),
     target: 'es2022',
+    define: {
+      __COGNITO_DOMAIN__: JSON.stringify(process.env.COGNITO_DOMAIN ?? ''),
+      __CLIENT_ID__: JSON.stringify(process.env.CLIENT_ID ?? ''),
+    },
   });
 
   // Copy govuk-frontend's compiled CSS + static assets (fonts, images), then this package's own

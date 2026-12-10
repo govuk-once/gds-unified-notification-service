@@ -1,14 +1,12 @@
 // TODO: review whether Amplify or oidc-client-ts is worth adopting for full token lifecycle
 // management (refresh, expiry, multi-tab sync) before this reaches production.
 
-const CONFIG_CACHE_KEY = 'uns_auth_config';
+// Injected by esbuild --define at build time (see packages/portal-frontend/build.ts).
+declare const __COGNITO_DOMAIN__: string;
+declare const __CLIENT_ID__: string;
+
 const TOKENS_KEY = 'uns_tokens';
 const VERIFIER_KEY = 'uns_pkce_verifier';
-
-interface AuthConfig {
-  cognitoDomain: string;
-  clientId: string;
-}
 
 interface Tokens {
   access_token: string;
@@ -28,10 +26,10 @@ export interface Session {
 }
 
 function base64urlEncode(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=/g, '');
+  return btoa(String.fromCodePoint(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
 }
 
 function generateVerifier(): string {
@@ -43,19 +41,9 @@ async function generateChallenge(verifier: string): Promise<string> {
   return base64urlEncode(new Uint8Array(digest));
 }
 
-async function getConfig(): Promise<AuthConfig> {
-  const cached = sessionStorage.getItem(CONFIG_CACHE_KEY);
-  if (cached) return JSON.parse(cached) as AuthConfig;
-  const res = await fetch('/auth-config.json');
-  if (!res.ok) throw new Error(`Failed to load auth config: ${res.status}`);
-  const config = (await res.json()) as AuthConfig;
-  sessionStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(config));
-  return config;
-}
-
 function decodeJwtPayload(token: string): Record<string, unknown> {
   const payload = token.split('.')[1] ?? '';
-  return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>;
+  return JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as Record<string, unknown>;
 }
 
 function getTokens(): Tokens | null {
@@ -81,45 +69,40 @@ export function getSession(): Session | null {
 export async function requireAuth(): Promise<void> {
   const session = getSession();
   if (session && !session.isExpired) return;
-  const { cognitoDomain, clientId } = await getConfig();
   const verifier = generateVerifier();
   const challenge = await generateChallenge(verifier);
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   const params = new URLSearchParams({
     response_type: 'code',
-    client_id: clientId,
+    client_id: __CLIENT_ID__,
     redirect_uri: `${window.location.origin}/callback`,
     scope: 'email openid profile',
     code_challenge_method: 'S256',
     code_challenge: challenge,
   });
-  window.location.href = `${cognitoDomain}/oauth2/authorize?${params}`;
+  window.location.href = `${__COGNITO_DOMAIN__}/oauth2/authorize?${params}`;
 }
 
-export async function signOut(): Promise<void> {
-  // Fetch config before clearing storage — getConfig() would otherwise re-populate the cache.
-  const { cognitoDomain, clientId } = await getConfig();
+export function signOut(): void {
   localStorage.removeItem(TOKENS_KEY);
-  sessionStorage.removeItem(CONFIG_CACHE_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);
   const params = new URLSearchParams({
-    client_id: clientId,
+    client_id: __CLIENT_ID__,
     logout_uri: `${window.location.origin}/`,
   });
-  window.location.replace(`${cognitoDomain}/logout?${params}`);
+  window.location.replace(`${__COGNITO_DOMAIN__}/logout?${params}`);
 }
 
 export async function handleCallback(): Promise<void> {
   const code = new URLSearchParams(window.location.search).get('code');
   const verifier = sessionStorage.getItem(VERIFIER_KEY);
   if (!code || !verifier) throw new Error('Missing code or PKCE verifier');
-  const { cognitoDomain, clientId } = await getConfig();
-  const res = await fetch(`${cognitoDomain}/oauth2/token`, {
+  const res = await fetch(`${__COGNITO_DOMAIN__}/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'authorization_code',
-      client_id: clientId,
+      client_id: __CLIENT_ID__,
       code,
       redirect_uri: `${window.location.origin}/callback`,
       code_verifier: verifier,

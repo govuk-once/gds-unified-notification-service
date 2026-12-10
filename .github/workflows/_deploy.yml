@@ -86,9 +86,7 @@ jobs:
           SSM_PARAMETERS_TO_UPDATE: ${{ vars.SSM_PARAMETERS_TO_UPDATE }}
 
       - name: 🌐 Sync portal frontend
-        run: |
-          pnpm run frontend:build
-          pnpm run frontend:sync
+        run: pnpm run frontend:sync
         env:
           region: ${{ vars.AWS_REGION }}
           env: '${{ vars.ENVIRONMENT_SHORTHAND }}'
