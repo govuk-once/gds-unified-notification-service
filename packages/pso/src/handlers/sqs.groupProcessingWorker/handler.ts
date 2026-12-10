@@ -127,11 +127,6 @@ export class GroupProcessingWorker extends BatchQueueOperation<
       RequestedDaysToExpire: ExpiresInDays,
       Events: [],
     }));
-    // TODO: reprocessing a chunk (SQS retry, e.g. after a timeout or a failed dispatch publish) is not a no-op:
-    // - createRecordBatch uses unconditional puts, so it overwrites records that were already created and may have
-    //   progressed (e.g. DispatchedDateTime, Events), resetting their status until dispatched again.
-    // - every pushID in the chunk is published to the dispatch queue again, including ones already queued. Only the
-    //   provider's idempotency key (NotificationID) prevents a duplicate push, and that only holds within its window.
     await this.notificationsRepository.createRecordBatch(messageRecords);
 
     // Publish analytics alongside the dispatch publish rather than before it, so neither waits on the other.

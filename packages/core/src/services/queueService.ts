@@ -12,7 +12,8 @@ import { mapWithConcurrency } from '@common/utils/mapWithConcurrency';
 const MAX_MESSAGES_PER_SEND_CALL = 10;
 // SQS caps a SendMessageBatch request at 262,144 bytes in total; leave headroom for entry metadata
 const MAX_BYTES_PER_SEND_CALL = 250 * 1024;
-// Entries SQS reports as failed (with SenderFault false) are resent with exponential backoff before giving up
+// Entries SQS reports as failed (with SenderFault false) are resent with exponential backoff and full jitter before
+// giving up, so concurrent send calls rejected together do not retry in lockstep
 const MAX_SEND_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 100;
 // Send calls are independent, so several are kept in flight at once to shorten large publishes
@@ -175,7 +176,7 @@ export abstract class QueueService<InputType> {
       });
       const failedIds = new Set(failures.map((failure) => failure.Id));
       pendingEntries = pendingEntries.filter((entry) => failedIds.has(entry.Id));
-      await new Promise((resolve) => setTimeout(resolve, RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)));
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)));
     }
   }
 }

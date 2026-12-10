@@ -27,7 +27,8 @@ import z, { ZodObject } from 'zod';
 
 // DynamoDB BatchWriteItem accepts at most 25 items per request
 const MAX_BATCH_WRITE_ITEMS = 25;
-// Items DynamoDB reports as unprocessed (e.g. throttling) are resent with exponential backoff before giving up
+// Items DynamoDB reports as unprocessed (e.g. throttling) are resent with exponential backoff and full jitter before
+// giving up, so concurrent writes throttled together do not retry in lockstep
 const MAX_BATCH_WRITE_ATTEMPTS = 3;
 const BATCH_WRITE_RETRY_BASE_DELAY_MS = 100;
 // Batch writes are independent, so a few are kept in flight at once. No new write is started after one fails
@@ -199,7 +200,9 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
         attempt,
       });
       requestItems = { [this.tableAttributes.name]: unprocessedItems };
-      await new Promise((resolve) => setTimeout(resolve, BATCH_WRITE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)));
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.random() * BATCH_WRITE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+      );
     }
   }
 
