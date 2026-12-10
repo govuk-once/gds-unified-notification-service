@@ -2,20 +2,15 @@
    navigation, phase banner, buttons, tags, tables, notification banners, pagination, summary lists)
    is stock govuk-frontend — this file only covers the bits that library doesn't ship. */
 
-.portal-header__right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-  font-size: 16px;
-}
-
 .portal-org-switcher {
+  position: relative;
   background: none;
   border: 2px solid transparent;
   color: #ffffff;
   font: inherit;
+  font-family: 'GDS Transport', arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.25;
   cursor: pointer;
   padding: 0;
 }
@@ -91,15 +86,6 @@
 
 .govuk-header__link--homepage {
   text-decoration: none !important;
-}
-
-/**/
-
-.portal-org-switcher {
-  position: relative;
-  font-family: 'GDS Transport', arial, sans-serif;
-  font-size: 16px;
-  line-height: 1.25;
 }
 
 .portal-org-switcher__toggle {

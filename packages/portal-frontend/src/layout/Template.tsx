@@ -42,13 +42,6 @@ export const Template = ({
         <link rel="stylesheet" href="/assets/portal.css" />
       </head>
       <body class="govuk-template__body">
-        <script
-          // Standard govuk-frontend progressive-enhancement flag, set before anything else runs.
-          dangerouslySetInnerHTML={{
-            __html: `document.body.className += ' js-enabled' + ('noModule' in HTMLScriptElement.prototype ? ' govuk-frontend-supported' : '');`,
-          }}
-        />
-
         <a href="#main-content" class="govuk-skip-link" data-module="govuk-skip-link">
           Skip to main content
         </a>

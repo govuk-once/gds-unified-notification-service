@@ -164,6 +164,17 @@ export const users: User[] = [
     CreatedAt: '2026-06-01T09:00:00.000Z',
     LastSeenAt: '2026-09-02T00:00:00.000Z',
   },
+  {
+    UserID: 'usr-mark-curtois',
+    CognitoSub: 'ghi789',
+    Email: 'mark.curtois@example.gov.uk',
+    GivenName: 'Mark',
+    FamilyName: 'Curtois',
+    Status: 'ACTIVE',
+    MfaConfigured: true,
+    CreatedAt: '2026-12-10T09:00:00.000Z',
+    LastSeenAt: '2026-12-10T09:00:00.000Z',
+  },
 ];
 
 export const roleAssignments: RoleAssignment[] = [

@@ -17,6 +17,7 @@ circuitbreakeropen
 codeartifact
 coverts
 creatordate
+curtois
 deeplink
 deeplink
 DEPO
@@ -38,6 +39,7 @@ exla
 exrs
 exsa
 exta
+extensionless
 fseventsd
 garside
 govuk
@@ -72,6 +74,7 @@ pentest
 PIPESTATUS
 pipx
 pitr
+PKCE
 pokorski
 postdeploy
 postmessage
@@ -112,6 +115,8 @@ tradeoffs
 treeify
 truststore
 unnamespaced
+urlen
+urlencoded
 userpool
 valkey
 vars

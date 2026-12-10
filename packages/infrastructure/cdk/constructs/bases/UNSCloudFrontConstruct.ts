@@ -6,6 +6,10 @@ import {
   BehaviorOptions,
   CachePolicy,
   Distribution,
+  Function as CloudFrontFunction,
+  FunctionCode,
+  FunctionEventType,
+  FunctionRuntime,
   HeadersFrameOption,
   HeadersReferrerPolicy,
   OriginRequestPolicy,
@@ -14,9 +18,10 @@ import {
   SecurityPolicyProtocol,
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
-import { RestApiOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { RestApiOrigin, S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { IKey } from 'aws-cdk-lib/aws-kms';
+import { IBucket } from 'aws-cdk-lib/aws-s3';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import * as shield from 'aws-cdk-lib/aws-shield';
 import { Construct } from 'constructs';
@@ -31,7 +36,9 @@ export interface UNSCloudFrontConstructProps {
     readonly stageName?: string;
     readonly pathPattern: string;
   };
-
+  readonly staticOrigin?: {
+    readonly bucket: IBucket;
+  };
   readonly originHeaderSecret: Secret;
   readonly waf?: {
     readonly cloudfrontWebAclArn?: string;
@@ -139,8 +146,7 @@ export class UNSCloudFrontConstruct extends Construct {
     this.name = props.name;
     this.originHeaderSecret = props.originHeaderSecret;
 
-    // Creates a default behaviour for the CF distribution (Catch All)
-    const defaultBehavior: BehaviorOptions = {
+    const gatewayBehavior: BehaviorOptions = {
       origin: new RestApiOrigin(props.defaultOrigin.gateway.restApi, {
         customHeaders: {
           'x-origin-header': props.originHeaderSecret.secretValueFromJson('token').unsafeUnwrap(),
@@ -149,10 +155,50 @@ export class UNSCloudFrontConstruct extends Construct {
       ...this.constructHeaderPolicies(config),
     };
 
+    // When a static S3 origin is provided it becomes the catch-all default; the API gateway is
+    // then scoped to its pathPattern only. Without a static origin the gateway remains the default
+    // (backward-compatible with other stacks).
+    const urlRewriteFn = props.staticOrigin
+      ? new CloudFrontFunction(this, constructNamingHelper(...this.name, 'url-rewrite'), {
+          // Rewrites extensionless paths to their .html counterpart so S3 can resolve them.
+          // e.g. /callback → /callback.html, /users → /users.html
+          // Skips: root (/), paths with a file extension, and /api/* (goes to gateway).
+          code: FunctionCode.fromInline(`
+            function handler(event) {
+              var uri = event.request.uri;
+              if (uri !== '/' && !uri.includes('.') && !uri.startsWith('/api/')) {
+                event.request.uri = uri + '.html';
+              }
+              return event.request;
+            }
+          `),
+          runtime: FunctionRuntime.JS_2_0,
+        })
+      : undefined;
+
+    const defaultBehavior: BehaviorOptions = props.staticOrigin
+      ? {
+          ...this.constructHeaderPolicies(config),
+          origin: S3BucketOrigin.withOriginAccessControl(props.staticOrigin.bucket),
+          // Static assets: optimised caching (respects Cache-Control from S3), GET/HEAD only,
+          // no origin request policy (don't forward cookies/query strings to S3).
+          cachePolicy: CachePolicy.CACHING_OPTIMIZED,
+          allowedMethods: AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+          originRequestPolicy: undefined,
+          compress: true,
+          functionAssociations: [{ function: urlRewriteFn!, eventType: FunctionEventType.VIEWER_REQUEST }],
+        }
+      : gatewayBehavior;
+
+    const additionalBehaviors: Record<string, BehaviorOptions> = {
+      [props.defaultOrigin.pathPattern]: gatewayBehavior,
+    };
+
     const { fullDomain, hostedZone, certificate } = this.domainConfig(config, props);
 
     this.distribution = new Distribution(this, constructNamingHelper(...this.name, 'distribution'), {
       priceClass: PriceClass.PRICE_CLASS_100,
+      defaultRootObject: props.staticOrigin ? 'index.html' : undefined,
       defaultBehavior,
       certificate,
       domainNames: fullDomain ? [fullDomain] : [],
@@ -161,9 +207,13 @@ export class UNSCloudFrontConstruct extends Construct {
       // Sandboxes without a custom domain/cert cannot set this (CloudFront restriction);
       // those cases are suppressed globally in .checkov.yaml.
       minimumProtocolVersion: certificate ? SecurityPolicyProtocol.TLS_V1_2_2021 : undefined,
-      additionalBehaviors: {
-        [props.defaultOrigin.pathPattern]: defaultBehavior,
-      },
+      additionalBehaviors,
+      errorResponses: props.staticOrigin
+        ? [
+            { httpStatus: 403, responsePagePath: '/404.html', responseHttpStatus: 404, ttl: Duration.seconds(0) },
+            { httpStatus: 404, responsePagePath: '/404.html', responseHttpStatus: 404, ttl: Duration.seconds(0) },
+          ]
+        : undefined,
     });
 
     this.constructRoute53Entries(config, fullDomain, hostedZone, this.distribution);
