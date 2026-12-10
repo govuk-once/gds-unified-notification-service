@@ -62,7 +62,6 @@ export interface UNSAPIGatewayGatewayProps {
   readonly description: string;
   readonly type: 'MTLS' | 'PRIVATE' | 'PUBLIC';
   readonly domain?: string;
-  readonly disableCustomDomain?: boolean;
   readonly authorizer?: IAuthorizer;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
@@ -157,7 +156,7 @@ export class UNSAPIGatewayGateway extends Construct {
 
     // Prepare domain config
     // When custom domain is enabled, we disable the default execute-api endpoint
-    const useCustomDomain = !props.disableCustomDomain && Boolean(fullDomain && certificate && rootDomain);
+    const useCustomDomain = Boolean(fullDomain && certificate && rootDomain);
     const domainConfig: { domainName?: DomainNameOptions; disableExecuteApiEndpoint: boolean } = useCustomDomain
       ? {
           domainName: {
@@ -601,7 +600,7 @@ export class UNSAPIGatewayGateway extends Construct {
     // Construct relevant sub resources
     this.constructPrivatePolicies(config, props);
     this.waf = this.constructWAF(config, props, originHeaderSecret);
-    if (props.mtls) this.constructRoute53Entries(config, props, fullDomain, hostedZone, distribution);
+    if (domainConfig.domainName) this.constructRoute53Entries(config, props, fullDomain, hostedZone, distribution);
 
     // Shield Advanced protection for the CloudFront distribution - staging & production only
     if (distribution && config.isProductionGradeEnv) {
