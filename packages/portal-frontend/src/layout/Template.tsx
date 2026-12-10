@@ -38,8 +38,8 @@ export const Template = ({
         <meta charset="utf-8" />
         <title>{`${pageTitle} – ${serviceName} – GOV.UK`}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="stylesheet" href="/assets/govuk-frontend.min.css" />
-        <link rel="stylesheet" href="/assets/portal.css" />
+        <link rel="stylesheet" href={process.env.GOVUK_STYLESHEET ?? '/assets/govuk-frontend.min.css'} />
+        <link rel="stylesheet" href={process.env.PORTAL_STYLESHEET ?? '/assets/portal.css'} />
       </head>
       <body class="govuk-template__body">
         <a href="#main-content" class="govuk-skip-link" data-module="govuk-skip-link">
@@ -150,7 +150,7 @@ export const Template = ({
           </div>
         </footer>
 
-        <script type="module" src="/assets/client.js" />
+        <script type="module" src={process.env.PORTAL_CLIENT_SCRIPT ?? '/assets/client.js'} />
       </body>
     </html>
   );

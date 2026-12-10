@@ -35,19 +35,28 @@ if (buildResult.status !== 0) process.exit(buildResult.status ?? 1);
 
 console.log(`Syncing portal frontend to s3://${bucketName}`);
 
-// Assets first — pages may reference them, so they must be in place before HTML is live
+// Phase 1: add/update new assets WITHOUT deleting old ones yet. Old asset filenames (from the
+// previous deploy) must stay live until the HTML that references them is replaced — otherwise
+// there is a window where old HTML is served but its chunk imports return 404.
 execSync(
-  `aws s3 sync "${dist}/assets/" "s3://${bucketName}/assets/" --cache-control "public,max-age=31536000,immutable" --delete`,
+  `aws s3 sync "${dist}/assets/" "s3://${bucketName}/assets/" --cache-control "public,max-age=31536000,immutable"`,
   { stdio: 'inherit' }
 );
 
-// HTML pages — always revalidate
+// Phase 2: replace HTML pages. They now reference the new content-hashed asset filenames.
 execSync(`aws s3 sync "${dist}/" "s3://${bucketName}/" --exclude "assets/*" --cache-control "no-cache" --delete`, {
   stdio: 'inherit',
 });
 
+// Phase 3: invalidate CloudFront so browsers immediately get the new HTML on their next visit.
 console.log(`Invalidating CloudFront cache on ${distributionId}`);
-
 execSync(`aws cloudfront create-invalidation --distribution-id "${distributionId}" --paths "/*"`, {
   stdio: 'inherit',
 });
+
+// Phase 4: now safe to delete stale assets — all in-flight requests will be using new HTML
+// that references the new hashed filenames.
+execSync(
+  `aws s3 sync "${dist}/assets/" "s3://${bucketName}/assets/" --cache-control "public,max-age=31536000,immutable" --delete`,
+  { stdio: 'inherit' }
+);
