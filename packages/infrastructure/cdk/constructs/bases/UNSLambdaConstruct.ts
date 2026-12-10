@@ -244,7 +244,7 @@ export class UNSLambdaConstruct extends Construct {
       );
     }
 
-    this.integration = new LambdaIntegration(this.fn);
+    this.integration = new LambdaIntegration(this.alias);
 
     //// =====================================================
     // Scheduler
