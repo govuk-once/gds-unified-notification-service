@@ -43,6 +43,7 @@ extensionless
 fseventsd
 garside
 govuk
+Gotchas
 hardbreak
 hasura
 healthcheck
@@ -66,6 +67,8 @@ miscalibrated
 mtls
 mtlscertificaterevocationauthorizer
 notificationcentre
+notif
+noexs
 oneline
 onesignal
 opport
