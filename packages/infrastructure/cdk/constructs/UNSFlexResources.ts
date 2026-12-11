@@ -7,7 +7,7 @@ import { UNSCommon } from '@infra/cdk/constructs/UNSCommon';
 import { UNSOrganisationsCommon } from '@infra/cdk/constructs/UNSOrganisations';
 import { applyExposureTag } from '@infra/cdk/utils/applyExposureTag';
 import { Dashboard } from 'aws-cdk-lib/aws-cloudwatch';
-import { AccountPrincipal, Effect, Policy, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
+import { AccountPrincipal, ArnPrincipal, Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { StandardServiceDashboardFactory } from 'once-platform-constructs';
@@ -221,7 +221,7 @@ export class UNSFlexResource extends Construct {
                 awsAccountID: config.ssm.flex.account,
                 vpceIDs: [
                   ...config.ssm.flex.vpce,
-                  ...(config.featureFlag.flexEvo ? (config.ssm.flexEvo.vpce ?? []) : []),
+                  ...(config.featureFlag.flexEvo ? config.ssm.flexEvo.consumers.map((c) => c.vpceId) : []),
                   refs.vpc.interfaceEndpoints.Apigateway.vpcEndpointId,
                 ],
                 vpceEndpoints: [refs.vpc.interfaceEndpoints.Apigateway],
@@ -336,47 +336,29 @@ export class UNSFlexResource extends Construct {
       }
     }
 
-    // Additional flex evo resources - dev only
-    if (config.featureFlag.flexEvo && config.ssm.flexEvo.account !== null) {
-      const evoInvokerRole = new Role(
-        this,
-        config.utils.namingHelper(`iamr-api-gateway`, `flex-private`, `private-invoker-evo`),
-        {
-          roleName: config.utils.namingHelper(`iamr-api-gateway`, `flex-private`, `private-invoker-evo`),
-          assumedBy: new AccountPrincipal(config.ssm.flexEvo.account),
-        }
-      );
-      evoInvokerRole.node.addDependency(this.gateway.restApi);
-      evoInvokerRole.attachInlinePolicy(
-        new Policy(this, config.utils.namingHelper(`iamr`, `flex-private`, `gateway-invoker-evo`), {
-          statements: [
-            new PolicyStatement({
-              actions: ['execute-api:Invoke'],
-              resources: [this.gateway.restApi.arnForExecuteApi()],
-            }),
-          ],
-        })
-      );
-
-      flexConsumerKMS.key.addToResourcePolicy(
-        new PolicyStatement({
-          sid: 'AllowEvoExternalAccountToDecrypt',
-          effect: Effect.ALLOW,
-          principals: [new AccountPrincipal(config.ssm.flexEvo.account)],
-          actions: ['kms:Decrypt', 'kms:DescribeKey'],
-          resources: ['*'],
-        })
-      );
-      if (flexConsumerSecret) {
-        flexConsumerSecret.addToResourcePolicy(
+    // flex-evo KMS and Secrets resource policies — one entry per consumer, pinned to specific role ARN
+    if (config.featureFlag.flexEvo && config.ssm.flexEvo.consumers.length > 0) {
+      for (const consumer of config.ssm.flexEvo.consumers) {
+        flexConsumerKMS.key.addToResourcePolicy(
           new PolicyStatement({
-            sid: 'AllowEvoExternalAccountToReadSecret',
+            sid: `AllowEvoConsumer${consumer.accountId}ToDecrypt`,
             effect: Effect.ALLOW,
-            principals: [new AccountPrincipal(config.ssm.flexEvo.account)],
-            actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
+            principals: [new ArnPrincipal(consumer.roleArn)],
+            actions: ['kms:Decrypt', 'kms:DescribeKey'],
             resources: ['*'],
           })
         );
+        if (flexConsumerSecret) {
+          flexConsumerSecret.addToResourcePolicy(
+            new PolicyStatement({
+              sid: `AllowEvoConsumer${consumer.accountId}ToReadSecret`,
+              effect: Effect.ALLOW,
+              principals: [new ArnPrincipal(consumer.roleArn)],
+              actions: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
+              resources: ['*'],
+            })
+          );
+        }
       }
     }
   }

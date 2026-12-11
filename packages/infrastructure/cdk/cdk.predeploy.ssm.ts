@@ -27,6 +27,8 @@ export const parametersForDeletion = [
   'table/inbound/attributes',
   'group/dispatch/workerCount',
   'group/dispatch/workerBatchSize',
+  'flex-evo/account',
+  'flex-evo/vpce',
 ];
 
 await (async () => {
