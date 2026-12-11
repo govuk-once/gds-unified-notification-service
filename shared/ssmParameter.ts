@@ -113,6 +113,12 @@ const SSMParameters = {
       Domain: infraParam('portal/cognito/domain', 'string'),
       SignInUrl: infraParam('portal/cognito/signInUrl', 'string'),
     },
+    Frontend: {
+      BucketName: infraParam('portal/frontend/bucketName', 'string'),
+    },
+    CloudFront: {
+      DistributionId: infraParam('portal/cloudfront/distributionId', 'string'),
+    },
   },
   AnalyticsExport: {
     LogGroup: {

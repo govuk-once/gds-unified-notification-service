@@ -4,6 +4,7 @@ import { UNSCloudFrontConstruct } from '@infra/cdk/constructs/bases/UNSCloudFron
 import { UNSCognitoConstruct } from '@infra/cdk/constructs/bases/UNSCognitoConstruct';
 import { UNSKMSConstruct } from '@infra/cdk/constructs/bases/UNSKMSConstruct';
 import { UNSLambdaConstruct } from '@infra/cdk/constructs/bases/UNSLambdaConstruct';
+import { UNSS3Bucket } from '@infra/cdk/constructs/bases/UNSS3BucketConstruct';
 import { UNSCommon } from '@infra/cdk/constructs/UNSCommon';
 import { UNSGlobalStack } from '@infra/cdk/constructs/UNSGlobalStack';
 import { SSMFromObject } from '@infra/cdk/utils/SSMFromObject';
@@ -70,6 +71,10 @@ export class UNSAdminPortalStack extends Stack {
       basePath: '/api',
     }).GET(`getStatusV1`, `/v1/status`, getHealthcheck.integration);
 
+    const frontendBucket = new UNSS3Bucket(this, config, {
+      name: ['portal', 'frontend'],
+    });
+
     this.cloudFront = new UNSCloudFrontConstruct(this, config, {
       name: ['portal', 'cloudfront'],
       domain: 'portal',
@@ -77,6 +82,9 @@ export class UNSAdminPortalStack extends Stack {
         gateway,
         stageName: 'api',
         pathPattern: '/api/*',
+      },
+      staticOrigin: {
+        bucket: frontendBucket.bucket,
       },
       originHeaderSecret,
       waf: {
@@ -90,6 +98,8 @@ export class UNSAdminPortalStack extends Stack {
       [SSMParameters.Portal.Cognito.UserPoolClientId.Path]: cognito.userPoolClient.ref,
       [SSMParameters.Portal.Cognito.Domain.Path]: cognito.domainBaseUrl,
       [SSMParameters.Portal.Cognito.SignInUrl.Path]: cognito.signInUrl,
+      [SSMParameters.Portal.Frontend.BucketName.Path]: frontendBucket.bucket.bucketName,
+      [SSMParameters.Portal.CloudFront.DistributionId.Path]: this.cloudFront.distribution.distributionId,
     });
   }
 }

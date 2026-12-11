@@ -1,0 +1,186 @@
+/* Admin-portal-specific additions on top of govuk-frontend.min.css. Everything else (header, service
+   navigation, phase banner, buttons, tags, tables, notification banners, pagination, summary lists)
+   is stock govuk-frontend — this file only covers the bits that library doesn't ship. */
+
+.portal-org-switcher {
+  position: relative;
+  background: none;
+  border: 2px solid transparent;
+  color: #ffffff;
+  font: inherit;
+  font-family: 'GDS Transport', arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.25;
+  cursor: pointer;
+  padding: 0;
+}
+
+.portal-org-switcher:focus {
+  outline: 3px solid #ffdd00;
+  outline-offset: 0;
+}
+
+.portal-header__user {
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.portal-filter-row {
+  background: #f3f2f1;
+  padding: 20px;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.portal-filter-row .govuk-form-group {
+  margin-bottom: 0;
+}
+
+/* Header layout: logo left, everything else pushed right */
+.portal-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+/* Undo govuk-frontend's float/width layout on the logo */
+.portal-header .govuk-header__logo {
+  float: none;
+  width: auto;
+  margin-bottom: 0;
+  padding-right: 0;
+}
+
+.portal-header__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  color: #ffffff;
+  font-family: 'GDS Transport', arial, sans-serif;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.25;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.govuk-header__link {
+  color: #ffffff !important;
+}
+
+.govuk-header__link--homepage {
+  text-decoration: none !important;
+}
+
+.portal-org-switcher__toggle {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  user-select: none;
+}
+.portal-org-switcher__toggle::-webkit-details-marker {
+  display: none;
+}
+.portal-org-switcher__toggle::marker {
+  content: '';
+}
+
+.portal-org-switcher__toggle:focus-visible {
+  outline: 3px solid transparent;
+  color: #0b0c0c;
+  background-color: #ffdd00;
+  box-shadow:
+    0 -2px #ffdd00,
+    0 4px #0b0c0c;
+}
+
+.portal-org-switcher__chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.portal-org-switcher[open] .portal-org-switcher__chevron {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.portal-org-switcher__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 1000;
+  min-width: 300px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 2px solid #0b0c0c;
+  box-shadow: 0 4px 0 rgba(11, 12, 12, 0.15);
+}
+
+.portal-org-switcher__heading {
+  margin: 0;
+  padding: 10px 15px;
+  font-size: 14px;
+  color: #505a5f;
+  border-bottom: 1px solid #b1b4b6;
+}
+
+.portal-org-switcher__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portal-org-switcher__item + .portal-org-switcher__item {
+  border-top: 1px solid #b1b4b6;
+}
+
+.portal-org-switcher__link {
+  display: block;
+  padding: 12px 15px;
+  color: #1d70b8;
+  text-decoration: underline;
+  text-underline-offset: 0.1578em;
+}
+.portal-org-switcher__link:hover {
+  color: #003078;
+  text-decoration-thickness: 3px;
+}
+.portal-org-switcher__link:focus {
+  outline: 3px solid transparent;
+  color: #0b0c0c;
+  background-color: #ffdd00;
+  box-shadow: inset 0 -4px #0b0c0c;
+  text-decoration: none;
+}
+.portal-org-switcher__link--current {
+  color: #0b0c0c;
+  font-weight: 700;
+  text-decoration: none;
+  background: #f4f8fb;
+}
+
+.portal-org-switcher__static {
+  color: #ffffff;
+}

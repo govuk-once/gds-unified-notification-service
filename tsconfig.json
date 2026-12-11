@@ -41,11 +41,11 @@
       "@test": ["./test"],
       "@portal-backend/*": ["./packages/portal-backend/src/*"],
       "@portal-backend": ["./packages/portal-backend/src"],
-      "@portal-frontend/*": ["./packages/portal-frontend/src/*"],
-      "@portal-frontend": ["./packages/portal-frontend/src"],
+      "@portal-frontend/*": ["packages/portal-frontend/src/*"],
+      "@portal-frontend": ["packages/portal-frontend/src"],
       "@infra/*": ["./packages/infrastructure/*"],
       "@infra": ["./packages/infrastructure"]
     }
   },
-  "exclude": ["node_modules", "eslint.config.ts"]
+  "exclude": ["node_modules", "eslint.config.ts", "packages/portal-frontend"]
 }
