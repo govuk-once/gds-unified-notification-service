@@ -13,7 +13,12 @@ import {
   type ITypedRequestResponse,
 } from '@common';
 import { psoAuthorizerSchema } from '@common/middlewares/interfaces/IAuthorizer';
-import { IGroupMessage, IGroupMessageMetadata, IGroupMessageSchema } from '@common/models/interfaces';
+import {
+  IGroupMessage,
+  IGroupMessageMetadata,
+  IGroupMessageSchema,
+  PostGroupMessageResponseSchema,
+} from '@common/models/interfaces';
 import { GroupProcessingQueueService } from '@common/services/groupProcessingQueueService';
 import { ValidationService } from '@common/services/validationService';
 import { chunkArray } from '@common/utils/chunkArray';
@@ -40,7 +45,6 @@ const requestBodySchema = z
       seen.add(id);
     }
   });
-const responseBodySchema = z.array(z.object({ GroupNotificationID: z.string(), UsersInGroup: z.int().min(0) }));
 const authorizerSchema = psoAuthorizerSchema;
 
 /**
@@ -74,12 +78,12 @@ const authorizerSchema = psoAuthorizerSchema;
 
 export class PostGroupMessage extends APIHandler<
   typeof requestBodySchema,
-  typeof responseBodySchema,
+  typeof PostGroupMessageResponseSchema,
   typeof authorizerSchema
 > {
   public operationId: string = 'postGroupMessage';
   public requestBodySchema = requestBodySchema;
-  public responseBodySchema = responseBodySchema;
+  public responseBodySchema = PostGroupMessageResponseSchema;
   public authorizerSchema = authorizerSchema;
 
   public readonly groupProcessingQueue!: GroupProcessingQueueService;
@@ -98,7 +102,7 @@ export class PostGroupMessage extends APIHandler<
   public async implementation(
     event: ITypedRequestEvent<z.infer<typeof requestBodySchema>, z.infer<typeof authorizerSchema>>,
     context: Context
-  ): Promise<ITypedRequestResponse<z.infer<typeof responseBodySchema>>> {
+  ): Promise<ITypedRequestResponse<z.infer<typeof PostGroupMessageResponseSchema>>> {
     this.observability.logger.info('Received request', {
       path: event.path,
       organisationID: event.requestContext.authorizer.Organization,

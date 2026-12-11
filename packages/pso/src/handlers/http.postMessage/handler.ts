@@ -20,8 +20,8 @@ import {
 } from '@common';
 import { psoAuthorizerSchema } from '@common/middlewares/interfaces/IAuthorizer';
 import { ConflictError, NotificationStateEnum } from '@common/models';
-import { ValidationService } from '@common/services/validationService';
 import { IMessage, IValidateMessageSchema } from '@common/models/interfaces';
+import { ValidationService } from '@common/services/validationService';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
 
@@ -137,6 +137,20 @@ export class PostMessage extends APIHandler<
       }
     }
 
+    // Create a record of message in DynamoDB before publishing to analytics
+    // when the analytics lambda processes the the VALIDATED_API_CALL event, it will append to the Events
+    this.observability.logger.debug('Creating record of validated messages that have been passed to queue.');
+    await this.notificationsDynamoRepository.createRecordBatch(
+      messages.map(({ ExpiresInDays, ...body }): IMessageRecord => ({
+        ...body,
+        APIGWExtendedID: event.requestContext.requestId,
+        ReceivedDateTime: new Date(event.requestContext.requestTimeEpoch).toISOString(),
+        ValidatedDateTime: new Date().toISOString(),
+        RequestedDaysToExpire: ExpiresInDays,
+        Events: [],
+      }))
+    );
+
     // Publish analytics & push items to the processing queue
     this.observability.logger.debug('Publishing analytics events for validated messages.');
     await this.analyticsService.publishMultipleEvents(
@@ -150,19 +164,6 @@ export class PostMessage extends APIHandler<
     // Requeue messages which passed validation to next stage
     this.observability.logger.debug('Requeuing validated message to process queue.');
     await this.processingQueue.publishMessageBatch(messages);
-
-    // Create a record of message in Dynamodb
-    this.observability.logger.debug('Creating record of validated messages that have been passed to queue.');
-    await this.notificationsDynamoRepository.createRecordBatch(
-      messages.map(({ ExpiresInDays, ...body }): IMessageRecord => ({
-        ...body,
-        APIGWExtendedID: event.requestContext.requestId,
-        ReceivedDateTime: new Date(event.requestContext.requestTimeEpoch).toISOString(),
-        ValidatedDateTime: new Date().toISOString(),
-        RequestedDaysToExpire: ExpiresInDays,
-        Events: [],
-      }))
-    );
 
     this.observability.logger.info('Successful request - returning 202');
     // Return placeholder status
