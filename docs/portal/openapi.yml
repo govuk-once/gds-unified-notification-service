@@ -4,7 +4,7 @@ info:
   version: 'v0.1'
   description: |
     # Work in progress - Placeholder API goals
-    
+
     Endpoints marked `x-status: proposed` in this spec are not yet implemented (`packages/portal-backend/src` only
     has `http.getHealthcheck` so far) and are included so the spec can double as a build checklist, per the
     wireframes' own "full target-state" scope.
@@ -24,6 +24,15 @@ info:
     (`1 2 3 … 65 Next >`) directly — the backend computes true offsets against the DynamoDB-backed repositories
     in `packages/core/src/repositories`. No list endpoint elsewhere in this repo paginates yet, so this is a new
     convention for the service, not one copied from existing code.
+
+    **Response envelope.** Every 2xx response is wrapped in `BaseResponseEnvelope` (or a type that composes it
+    via `allOf`), which carries a `Messages` array. This lets the backend surface informational notes, success
+    banners, or soft warnings alongside any response without a separate out-of-band channel. Single-item responses
+    compose `BaseResponseEnvelope` with a typed `Result` field; paginated lists compose it with `PaginationMeta`
+    and a typed `Results` array. `202 Accepted` responses (fire-and-forget actions) return `BaseResponseEnvelope`
+    directly with no additional fields — the backend can populate `Messages` with a human-readable confirmation.
+    Form-validation 400s additionally carry `FieldErrors` on `BadRequestError`; general 400s use `Errors: string[]`
+    from `BaseError` as before.
 
     **Open conventions assumed by this draft, not yet established in code:**
     - **403 vs 401.** `packages/core/src/models/Errors` has no `ForbiddenError` (403) class yet — only
@@ -81,7 +90,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Status'
+                $ref: '#/components/schemas/StatusResponse'
         '500':
           description: Internal Server Error
           content:
@@ -112,7 +121,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurrentUser'
+                $ref: '#/components/schemas/CurrentUserResponse'
         '401':
           description: Unauthorized
           content:
@@ -194,7 +203,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Organisation'
+                $ref: '#/components/schemas/OrganisationResponse'
         '400':
           description: Bad Request Error
           content:
@@ -247,7 +256,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Organisation'
+                $ref: '#/components/schemas/OrganisationResponse'
         '401':
           description: Unauthorized
           content:
@@ -299,7 +308,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Organisation'
+                $ref: '#/components/schemas/OrganisationResponse'
         '400':
           description: Bad Request Error
           content:
@@ -419,7 +428,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserResponse'
         '400':
           description: Bad Request Error
           content:
@@ -469,7 +478,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserResponse'
         '401':
           description: Unauthorized
           content:
@@ -521,7 +530,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserResponse'
         '400':
           description: Bad Request Error
           content:
@@ -614,6 +623,10 @@ paths:
       responses:
         '202':
           description: Invitation resent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
         '401':
           description: Unauthorized
           content:
@@ -656,6 +669,10 @@ paths:
       responses:
         '202':
           description: MFA reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
         '401':
           description: Unauthorized
           content:
@@ -699,6 +716,10 @@ paths:
       responses:
         '202':
           description: User disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
         '401':
           description: Unauthorized
           content:
@@ -745,9 +766,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/RoleAssignment'
+                $ref: '#/components/schemas/RoleAssignmentsListResponse'
         '401':
           description: Unauthorized
           content:
@@ -800,7 +819,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RoleAssignment'
+                $ref: '#/components/schemas/RoleAssignmentResponse'
         '400':
           description: Bad Request Error
           content:
@@ -906,9 +925,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Certificate'
+                $ref: '#/components/schemas/CertificatesListResponse'
         '401':
           description: Unauthorized
           content:
@@ -948,8 +965,8 @@ paths:
       responses:
         '201':
           description: |
-            Certificate created. The `DownloadUrl` is single-use and expires quickly — this is the only response
-            that will ever carry it.
+            Certificate created. The `Result.DownloadUrl` is single-use and expires quickly — this is the only
+            response that will ever carry it.
           content:
             application/json:
               schema:
@@ -1001,7 +1018,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Certificate'
+                $ref: '#/components/schemas/CertificateResponse'
         '401':
           description: Unauthorized
           content:
@@ -1055,7 +1072,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Certificate'
+                $ref: '#/components/schemas/CertificateResponse'
         '401':
           description: Unauthorized
           content:
@@ -1105,7 +1122,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Certificate'
+                $ref: '#/components/schemas/CertificateResponse'
         '401':
           description: Unauthorized
           content:
@@ -1154,7 +1171,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PlatformStats'
+                $ref: '#/components/schemas/PlatformStatsResponse'
         '401':
           description: Unauthorized
           content:
@@ -1193,7 +1210,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QueueStats'
+                $ref: '#/components/schemas/QueueStatsResponse'
         '401':
           description: Unauthorized
           content:
@@ -1238,7 +1255,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrganisationStats'
+                $ref: '#/components/schemas/OrganisationStatsResponse'
         '401':
           description: Unauthorized
           content:
@@ -1505,6 +1522,74 @@ components:
         type: string
 
   schemas:
+    # --- Response envelope ---------------------------------------------------
+    ResponseMessage:
+      type: object
+      required:
+        - Title
+        - Description
+        - Level
+      properties:
+        Title:
+          type: string
+        Description:
+          type: string
+        Level:
+          type: string
+          enum:
+            - INFO
+            - SUCCESS
+            - ERROR
+
+    BaseResponseEnvelope:
+      description: |
+        Common base for all 2xx responses. Every success response extends this via `allOf` so the frontend
+        always receives a `Messages` array for surfacing banners/toasts without a separate channel.
+        `202 Accepted` responses (fire-and-forget actions) return this directly with no extra fields.
+      type: object
+      required:
+        - Messages
+      properties:
+        Messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseMessage'
+
+    PaginationMeta:
+      description: |
+        Shared pagination fields composed into every paginated list response alongside `BaseResponseEnvelope`.
+      type: object
+      required:
+        - Offset
+        - Limit
+      properties:
+        Offset:
+          type: integer
+          minimum: 0
+          description: Echoes the request's `offset`
+        Limit:
+          type: integer
+          minimum: 1
+          description: Echoes the request's `limit`
+        Total:
+          type: integer
+          description: Total matching items independent of this page's limit/offset; omitted when count is expensive
+
+    FieldValidationError:
+      type: object
+      required:
+        - Field
+        - Message
+      properties:
+        Field:
+          type: string
+          description: Dot-notation path to the invalid field, e.g. "OrganisationID" or "Config.MessageRetention.Max"
+        Message:
+          type: string
+        Code:
+          type: string
+          description: Machine-readable slug, e.g. "too_long", "invalid_format", "already_taken"
+
     # --- Session / core identity -------------------------------------------
     Status:
       type: object
@@ -1513,6 +1598,16 @@ components:
       properties:
         status:
           type: boolean
+
+    StatusResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Status'
 
     Role:
       type: string
@@ -1557,6 +1652,28 @@ components:
           type: string
           description: "Organisation short code, or `*` (only valid with `Role: SuperAdmin`)"
 
+    RoleAssignmentsListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoleAssignment'
+
+    RoleAssignmentResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/RoleAssignment'
+
     CurrentUser:
       allOf:
         - $ref: '#/components/schemas/User'
@@ -1568,6 +1685,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/RoleAssignment'
+
+    CurrentUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/CurrentUser'
 
     # --- Users ---------------------------------------------------------------
     UserStatus:
@@ -1642,27 +1769,28 @@ components:
         FamilyName:
           type: string
 
+    UserResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/User'
+
     PaginatedUsers:
-      type: object
-      required:
-        - Items
-        - TotalCount
-        - Limit
-        - Offset
-      properties:
-        Items:
-          type: array
-          items:
-            $ref: '#/components/schemas/User'
-        TotalCount:
-          type: integer
-          description: Total matching users, independent of this page's limit/offset
-        Limit:
-          type: integer
-          description: Echoes the request's `limit`
-        Offset:
-          type: integer
-          description: Echoes the request's `offset`
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/User'
 
     # --- Organisations ---------------------------------------------------------
     OrganisationStatus:
@@ -1767,27 +1895,28 @@ components:
         OrganisationConfig:
           $ref: '#/components/schemas/OrganisationConfig'
 
+    OrganisationResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Organisation'
+
     PaginatedOrganisations:
-      type: object
-      required:
-        - Items
-        - TotalCount
-        - Limit
-        - Offset
-      properties:
-        Items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Organisation'
-        TotalCount:
-          type: integer
-          description: Total matching organisations, independent of this page's limit/offset
-        Limit:
-          type: integer
-          description: Echoes the request's `limit`
-        Offset:
-          type: integer
-          description: Echoes the request's `offset`
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Organisation'
 
     # --- Certificates ---------------------------------------------------------
     CertificateStatus:
@@ -1831,7 +1960,7 @@ components:
         RevokedReason:
           type: string
 
-    CertificateCreateResponse:
+    CertificateCreateResult:
       allOf:
         - $ref: '#/components/schemas/Certificate'
         - type: object
@@ -1844,6 +1973,38 @@ components:
               description: |
                 Single-use link to the certificate + private key zip. The zip's password is sent separately by
                 email (see the wireframes' ZipPasswordEmail screen) — never returned in this response
+
+    CertificateResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Certificate'
+
+    CertificateCreateResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/CertificateCreateResult'
+
+    CertificatesListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Certificate'
 
     # --- Stats -----------------------------------------------------------------
     # NotificationStatusSummary reuses the existing per-notification Status enum values from docs/pso/openapi.yml,
@@ -1943,6 +2104,36 @@ components:
               OldestMessageAgeSeconds:
                 type: integer
 
+    PlatformStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/PlatformStats'
+
+    OrganisationStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/OrganisationStats'
+
+    QueueStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/QueueStats'
+
     # --- Audit -------------------------------------------------------------------
     AuditEventType:
       type: string
@@ -1992,26 +2183,17 @@ components:
           description: Free-text context, e.g. "Priya Shah as admin" or a certificate ID
 
     PaginatedAuditEvents:
-      type: object
-      required:
-        - Items
-        - TotalCount
-        - Limit
-        - Offset
-      properties:
-        Items:
-          type: array
-          items:
-            $ref: '#/components/schemas/AuditEvent'
-        TotalCount:
-          type: integer
-          description: Total matching audit events, independent of this page's limit/offset
-        Limit:
-          type: integer
-          description: Echoes the request's `limit`
-        Offset:
-          type: integer
-          description: Echoes the request's `offset`
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditEvent'
 
     # --- Errors --------------------------------------------------------------
     # Matches packages/core/src/models/Errors exactly: BaseError{Status,HttpError,Errors} (see
@@ -2033,6 +2215,13 @@ components:
     BadRequestError:
       allOf:
         - $ref: '#/components/schemas/BaseError'
+        - type: object
+          properties:
+            FieldErrors:
+              type: array
+              description: Field-level validation failures; only populated on form-validation 400s, never alongside Errors
+              items:
+                $ref: '#/components/schemas/FieldValidationError'
     UnauthorizedError:
       allOf:
         - $ref: '#/components/schemas/BaseError'
