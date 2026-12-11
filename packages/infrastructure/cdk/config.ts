@@ -162,6 +162,7 @@ export const config = {
   featureFlag: {
     adminPortal: env !== 'prod',
     messageRetention: env !== 'prod',
+    additionalIdempotencyCheck: env === 'dev',
     flexEvo: env === 'dev',
   },
 
