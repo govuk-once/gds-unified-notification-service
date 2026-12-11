@@ -57,6 +57,7 @@ const SSMParameters = {
     },
     FeatureFlags: {
       MessageRetention: staticParam('config/featureFlag/messageRetention', 'boolean', 'false'),
+      AdditionalIdempotencyCheck: staticParam('config/featureFlag/additionalIdempotencyCheck', 'boolean', 'false'),
     },
     UDP: {
       SM: staticParam('udp/config/sm', 'string', 'null'),

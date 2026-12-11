@@ -200,6 +200,7 @@ export const ServiceSpies = async (
   )) as Mocked<AnalyticsLogService>;
   const validationServiceMock = new ValidationService(contentValidationServiceMock, {
     messageRetention: true,
+    additionalIdempotencyCheck: false,
   }) as Mocked<ValidationService>;
 
   return {

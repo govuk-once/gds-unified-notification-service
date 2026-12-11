@@ -11,6 +11,9 @@ import { config } from './config';
 // Sets the default value based on the config
 const featureFlagDefaults: Record<string, string> = {
   [SSMParameters.Config.FeatureFlags.MessageRetention.Path]: String(config.featureFlag.messageRetention),
+  [SSMParameters.Config.FeatureFlags.AdditionalIdempotencyCheck.Path]: String(
+    config.featureFlag.additionalIdempotencyCheck
+  ),
 };
 
 export const configurableParameters = getParametersConfig(SSMParameters)
