@@ -420,8 +420,10 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
     };
 
     try {
-      const { Items } = await this.observeCapacity(this.getRecord.name, this.client.scan(params));
-      if (!Items || Items.length === 0) {
+      const Items = await this.collectAllPages(this.getRecords.name, indexName, (ExclusiveStartKey) =>
+        this.client.scan({ ...params, ExclusiveStartKey })
+      );
+      if (Items.length === 0) {
         return [];
       }
 
@@ -450,8 +452,10 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
     };
 
     try {
-      const { Items } = await this.observeCapacity(this.getRecordsQuery.name, this.client.query(params));
-      if (!Items || Items.length === 0) {
+      const Items = await this.collectAllPages(this.getRecordsQuery.name, indexName, (ExclusiveStartKey) =>
+        this.client.query({ ...params, ExclusiveStartKey })
+      );
+      if (Items.length === 0) {
         return [];
       }
       return this.parseArrayOfRecords(Items);
@@ -462,6 +466,42 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
       });
       throw error;
     }
+  }
+
+  /**
+   * DynamoDB returns at most 1MB per query or scan, so pages are requested until LastEvaluatedKey is absent and the
+   * items from every page are returned together. A warning is logged when more than one page was needed.
+   */
+  private async collectAllPages(
+    label: string,
+    indexName: string | undefined,
+    fetchPage: (exclusiveStartKey?: Record<string, AttributeValue>) => Promise<{
+      Items?: Record<string, AttributeValue>[];
+      LastEvaluatedKey?: Record<string, AttributeValue>;
+      ConsumedCapacity?: ConsumedCapacity;
+    }>
+  ): Promise<Record<string, AttributeValue>[]> {
+    const items: Record<string, AttributeValue>[] = [];
+    let exclusiveStartKey: Record<string, AttributeValue> | undefined;
+    let pageCount = 0;
+
+    do {
+      const { Items, LastEvaluatedKey } = await this.observeCapacity(label, fetchPage(exclusiveStartKey));
+      items.push(...(Items ?? []));
+      exclusiveStartKey = LastEvaluatedKey;
+      pageCount++;
+    } while (exclusiveStartKey);
+
+    if (pageCount > 1) {
+      this.observability.logger.warn('DynamoDB results paginated beyond the first page', {
+        label,
+        tableName: this.tableAttributes.name,
+        indexName,
+        pageCount,
+      });
+    }
+
+    return items;
   }
 
   public async incrementRecord(record: z.infer<RecordSchema>, counter: string): Promise<void> {
