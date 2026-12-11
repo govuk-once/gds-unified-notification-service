@@ -22,7 +22,12 @@ export const configurableParameters = getParametersConfig(SSMParameters)
 
 const SSM_PARAMETERS_TO_UPDATE = JSON.parse(process.env.SSM_PARAMETERS_TO_UPDATE ?? '{}') as Record<string, string>;
 
-export const parametersForDeletion = ['config/dispatch/onesignal/apiKey', 'table/inbound/attributes'];
+export const parametersForDeletion = [
+  'config/dispatch/onesignal/apiKey',
+  'table/inbound/attributes',
+  'group/dispatch/workerCount',
+  'group/dispatch/workerBatchSize',
+];
 
 await (async () => {
   const namespace = config.namespace;

@@ -20,8 +20,8 @@ import {
 } from '@common';
 import { psoAuthorizerSchema } from '@common/middlewares/interfaces/IAuthorizer';
 import { ConflictError, NotificationStateEnum } from '@common/models';
-import { ValidationService } from '@common/services/validationService';
 import { IMessage, IValidateMessageSchema } from '@common/models/interfaces';
+import { ValidationService } from '@common/services/validationService';
 import type { Context } from 'aws-lambda';
 import z from 'zod';
 
