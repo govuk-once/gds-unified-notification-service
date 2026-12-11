@@ -19,6 +19,12 @@ if (existsSync('packages/infrastructure/cdk/.env')) {
   dotenv.config({ path: join('packages/infrastructure/cdk/.env'), quiet: true });
 }
 
+export interface FlexEvoConsumer {
+  accountId: string;
+  vpceId: string;
+  roleArn: string;
+}
+
 export const persistentEnvironments = ['dev', 'stg', 'prod'];
 export const productionGradeEnvironments = ['stg', 'prod'];
 export const environmentLabels: Record<string, string> = {
@@ -130,8 +136,7 @@ export const config = {
       vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Vpce.Path}`, []),
     },
     flexEvo: {
-      account: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Flex.Evo.Account.Path}`, null),
-      vpce: await fromSSMJSON<string[]>(`/${namespace}/${SSMParameters.Flex.Evo.Vpce.Path}`, []),
+      consumers: await fromSSMJSON<FlexEvoConsumer[]>(`/${namespace}/${SSMParameters.Flex.Evo.Consumers.Path}`, []),
     },
     udp: {
       sm: await fromSSMJSON<string | null>(`/${namespace}/${SSMParameters.Config.UDP.SM.Path}`, null),
@@ -163,7 +168,7 @@ export const config = {
     adminPortal: env !== 'prod',
     messageRetention: env !== 'prod',
     additionalIdempotencyCheck: env === 'dev',
-    flexEvo: env === 'dev',
+    flexEvo: env === 'dev' || env === 'stg',
   },
 
   // VPC

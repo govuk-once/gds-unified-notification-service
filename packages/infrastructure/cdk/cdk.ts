@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { UNSAdminPortalStack } from '@infra/cdk/constructs/UNSAdminPortalStack';
+import { UNSFlexStack } from '@infra/cdk/constructs/UNSFlexStack';
 import { UNSTestingStack } from '@infra/cdk/constructs/UNSTestingStack';
 import * as cdk from 'aws-cdk-lib';
 import { config } from './config';
@@ -39,6 +40,21 @@ export const stack = new UNSStack(
   config,
   globalStack
 );
+
+export const flexStack = config.featureFlag.flexEvo
+  ? new UNSFlexStack(
+      app,
+      config.utils.namingHelper('flex-stack'),
+      {
+        env: {
+          account: process.env.CDK_DEFAULT_ACCOUNT,
+          region: process.env.CDK_DEFAULT_REGION,
+        },
+      },
+      config,
+      { flex: stack.flex }
+    )
+  : undefined;
 
 export const alarmsStack = new UNSAlarmsStack(
   app,
@@ -91,5 +107,6 @@ export const adminPortalStack = config.featureFlag.adminPortal
   : undefined;
 
 alarmsStack.addStackDependency(stack);
+flexStack?.addStackDependency(stack);
 testingStack?.addStackDependency(stack);
 adminPortalStack?.addStackDependency(stack);
