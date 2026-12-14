@@ -111,6 +111,9 @@ When('I attempt to get the status of a notification', async function (this: Cust
   this.path = `/status/${this.notificationID}`;
   await this.sendRequest('GET');
 
+  // Production grade environments use the real UDP adapter so e2e test users don't exist there, causing processing to always fail.
+  if (this.skipDownstreamStatusChecks) return;
+
   const expectedStatuses: NotificationProcessingStateEnum[] = [
     NotificationProcessingStateEnum.VALIDATED_API_CALL,
     NotificationProcessingStateEnum.PROCESSING,
