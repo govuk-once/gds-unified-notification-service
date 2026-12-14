@@ -7,6 +7,7 @@ import {
   mockAWSClientsExpectedBehaviour,
   mockIMessageRecord,
   mockIProcessedMessage,
+  mockIProcessedMessage_SetNotificationID,
   mockServicesExpectedBehaviour,
 } from '@test/mocks';
 
@@ -215,6 +216,153 @@ describe('DynamodbRepository', async () => {
 
       // Assert
       expect(result).toEqual([]);
+    });
+
+    it('should not log a pagination warning when the results fit in a single page', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.query = vi
+        .fn()
+        .mockResolvedValueOnce({ Items: [marshall(messageRecord, { removeUndefinedValues: true })] });
+
+      // Act
+      await notificationsInstance.getRecordsQuery(filter);
+
+      // Assert
+      expect(observabilityMocks.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('should request every page and return the items from all pages when results are paginated', async () => {
+      // Arrange
+      const secondRecord = mockIMessageRecord(mockIProcessedMessage_SetNotificationID('456'));
+      const thirdRecord = mockIMessageRecord(mockIProcessedMessage_SetNotificationID('789'));
+      const firstLastEvaluatedKey = marshall({ NotificationID: '123' });
+      const secondLastEvaluatedKey = marshall({ NotificationID: '456' });
+      awsClientMocks.dynamoDBClientMock.query = vi
+        .fn()
+        .mockResolvedValueOnce({
+          Items: [marshall(messageRecord, { removeUndefinedValues: true })],
+          LastEvaluatedKey: firstLastEvaluatedKey,
+        })
+        .mockResolvedValueOnce({
+          Items: [marshall(secondRecord, { removeUndefinedValues: true })],
+          LastEvaluatedKey: secondLastEvaluatedKey,
+        })
+        .mockResolvedValueOnce({ Items: [marshall(thirdRecord, { removeUndefinedValues: true })] });
+
+      // Act
+      const result = await notificationsInstance.getRecordsQuery(filter, 'NotificationIDIndex');
+
+      // Assert
+      expect(awsClientMocks.dynamoDBClientMock.query).toHaveBeenCalledTimes(3);
+      expect(awsClientMocks.dynamoDBClientMock.query).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ ExclusiveStartKey: firstLastEvaluatedKey })
+      );
+      expect(awsClientMocks.dynamoDBClientMock.query).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({ ExclusiveStartKey: secondLastEvaluatedKey })
+      );
+      expect(result).toEqual([messageRecord, secondRecord, thirdRecord]);
+      expect(observabilityMocks.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'DynamoDB results paginated beyond the first page',
+        {
+          label: 'getRecordsQuery',
+          tableName: 'mockNotificationsDynamoRepositoryName',
+          indexName: 'NotificationIDIndex',
+          pageCount: 3,
+        }
+      );
+    });
+  });
+
+  describe('getRecords', () => {
+    const filter = { field: 'NotificationID', value: '123' };
+
+    it('should scan with a filter expression and return the items from a single page', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.scan = vi
+        .fn()
+        .mockResolvedValueOnce({ Items: [marshall(messageRecord, { removeUndefinedValues: true })] });
+
+      // Act
+      const result = await notificationsInstance.getRecords(filter);
+
+      // Assert
+      expect(awsClientMocks.dynamoDBClientMock.scan).toHaveBeenCalledExactlyOnceWith({
+        TableName: 'mockNotificationsDynamoRepositoryName',
+        FilterExpression: '#filterField = :filterValue',
+        ExpressionAttributeNames: { '#filterField': filter.field },
+        ExpressionAttributeValues: marshall({ ':filterValue': filter.value }),
+        IndexName: undefined,
+        ReturnConsumedCapacity: 'TOTAL',
+      });
+      expect(result).toEqual([messageRecord]);
+      expect(observabilityMocks.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('should return an empty array when no items are found', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.scan = vi.fn().mockResolvedValueOnce({ Items: [] });
+
+      // Act
+      const result = await notificationsInstance.getRecords(filter);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it('should request every page and return the items from all pages when results are paginated', async () => {
+      // Arrange
+      const secondRecord = mockIMessageRecord(mockIProcessedMessage_SetNotificationID('456'));
+      const lastEvaluatedKey = marshall({ NotificationID: '123' });
+      awsClientMocks.dynamoDBClientMock.scan = vi
+        .fn()
+        .mockResolvedValueOnce({
+          Items: [marshall(messageRecord, { removeUndefinedValues: true })],
+          LastEvaluatedKey: lastEvaluatedKey,
+        })
+        // A page can be empty while further pages still hold matching items when a filter is applied
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: marshall({ NotificationID: '200' }) })
+        .mockResolvedValueOnce({ Items: [marshall(secondRecord, { removeUndefinedValues: true })] });
+
+      // Act
+      const result = await notificationsInstance.getRecords(filter);
+
+      // Assert
+      expect(awsClientMocks.dynamoDBClientMock.scan).toHaveBeenCalledTimes(3);
+      expect(awsClientMocks.dynamoDBClientMock.scan).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ ExclusiveStartKey: lastEvaluatedKey })
+      );
+      expect(result).toEqual([messageRecord, secondRecord]);
+      expect(observabilityMocks.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'DynamoDB results paginated beyond the first page',
+        {
+          label: 'getRecords',
+          tableName: 'mockNotificationsDynamoRepositoryName',
+          indexName: undefined,
+          pageCount: 3,
+        }
+      );
+    });
+
+    it('should log and rethrow an error if a page request fails', async () => {
+      // Arrange
+      const error = new Error('Connection failure');
+      awsClientMocks.dynamoDBClientMock.scan = vi
+        .fn()
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: marshall({ NotificationID: '123' }) })
+        .mockRejectedValueOnce(error);
+
+      // Act
+      const result = notificationsInstance.getRecords(filter);
+
+      // Assert
+      await expect(result).rejects.toThrow(error);
+      expect(observabilityMocks.logger.error).toHaveBeenCalledExactlyOnceWith('Failure in getting records for table', {
+        tableName: 'mockNotificationsDynamoRepositoryName',
+        error: error.message,
+      });
     });
   });
 
