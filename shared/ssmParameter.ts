@@ -102,8 +102,7 @@ const SSMParameters = {
     Account: staticParam('flex/account', 'string', 'null'),
     Vpce: staticParam('flex/vpce', 'string', 'null'),
     Evo: {
-      Account: staticParam('flex-evo/account', 'string', 'null'),
-      Vpce: staticParam('flex-evo/vpce', 'string', 'null'),
+      Consumers: staticParam('flex-evo/consumers', 'string', '[]'),
     },
   },
   Portal: {
@@ -112,6 +111,12 @@ const SSMParameters = {
       UserPoolClientId: infraParam('portal/cognito/userPoolClientId', 'string'),
       Domain: infraParam('portal/cognito/domain', 'string'),
       SignInUrl: infraParam('portal/cognito/signInUrl', 'string'),
+    },
+    Frontend: {
+      BucketName: infraParam('portal/frontend/bucketName', 'string'),
+    },
+    CloudFront: {
+      DistributionId: infraParam('portal/cloudfront/distributionId', 'string'),
     },
   },
   AnalyticsExport: {

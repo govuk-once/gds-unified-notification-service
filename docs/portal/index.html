@@ -1,0 +1,29 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="SwaggerUI" />
+    <title>Admin Portal API specification (draft)</title>
+    <link
+      rel="stylesheet"
+      href="/gds-unified-notification-service/swagger-ui.css"
+      integrity="sha512-sFCybMLlCEgtHSq/iUUG/HL4PKfg5l/qlA2scyRpDWTZU8hWOomj/CrOTxpi9+w8rODDy+crxi2VxhLZ+gehWg=="
+    />
+  </head>
+
+  <body>
+    <div id="swagger-ui"></div>
+    <script
+      src="/gds-unified-notification-service/swagger-ui-bundle.js"
+      integrity="sha512-5u3XkJbXZD2y89t6xK9l7GnRYk6NNRlXm5CqaO5BDyGhl9dd/jjAXkbXJi8ur7VaOwJpSWL0i8tFWPQ4bjTZkA=="
+    ></script>
+    <script>
+      window.onload = () => {
+        window.ui = SwaggerUIBundle({
+          url: 'openapi.yml',
+          dom_id: '#swagger-ui',
+        });
+      };
+    </script>
+  </body>
+</html>

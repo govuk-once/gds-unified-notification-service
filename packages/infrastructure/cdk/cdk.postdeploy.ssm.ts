@@ -76,4 +76,41 @@ await (async () => {
       }),
     })
   );
+
+  //// =====================================================
+  // flex-evo per-consumer secret setup
+  //// =====================================================
+
+  if (config.featureFlag.flexEvo && config.ssm.flexEvo.consumers.length > 0) {
+    console.log(`Updating flex-evo consumer secrets`);
+
+    const allApiKeys = (await apiGwClient.send(new GetApiKeysCommand({}))).items ?? [];
+    const privateApiUrl = `https://${privateApiGw.id}.execute-api.eu-west-2.amazonaws.com/api`;
+
+    for (const consumer of config.ssm.flexEvo.consumers) {
+      const evoKey = allApiKeys.find(
+        (k) => k.name === config.utils.namingHelper(`flex-private`, `api-key`, `flex-evo-${consumer.accountId}`)
+      );
+      if (evoKey == undefined) {
+        console.error(`Failed to find API key for flex-evo consumer ${consumer.accountId} — skipping`);
+        continue;
+      }
+
+      const evoKeyValue = await apiGwClient.send(new GetApiKeyCommand({ apiKey: evoKey.id, includeValue: true }));
+
+      await smClient.send(
+        new UpdateSecretCommand({
+          SecretId: `${config.prefix}/flex-evo/consumer/${consumer.accountId}`,
+          SecretString: JSON.stringify({
+            apiKey: evoKeyValue.value,
+            privateApiUrl,
+            roleArn: `arn:aws:iam::${identityResult.Account}:role/${config.utils.namingHelper('iamr-flex-evo-invoker', consumer.accountId)}`,
+            region: config.region,
+          }),
+        })
+      );
+
+      console.log(`Updated flex-evo consumer secret for account ${consumer.accountId}`);
+    }
+  }
 })();
