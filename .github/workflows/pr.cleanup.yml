@@ -54,3 +54,6 @@ jobs:
           pr_number: ${{ github.event.number }}
           region: ${{ vars.AWS_REGION }}
           env: ${{ github.event.number }}
+
+      - name: 🧹 Cleanup orphaned log groups
+        run: pnpm tsx scripts/developer-sandbox-cleanup.ts ${{ github.event.number }}
