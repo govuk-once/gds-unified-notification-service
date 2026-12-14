@@ -430,7 +430,7 @@ export class UNSAPIGatewayGateway extends Construct {
       restApiName: namingHelper(`apigw`, ...props.name),
       description: props.description,
       cloudWatchRole: true,
-      cloudWatchRoleRemovalPolicy: RemovalPolicy.RETAIN,
+      cloudWatchRoleRemovalPolicy: config.removalPolicy,
 
       deployOptions: {
         tracingEnabled: true,
