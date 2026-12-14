@@ -1,0 +1,2248 @@
+openapi: 3.0.4
+info:
+  title: Unified Notification Service v0.1 - Admin Portal
+  version: 'v0.1'
+  description: |
+    # Work in progress - Placeholder API goals
+
+    Endpoints marked `x-status: proposed` in this spec are not yet implemented (`packages/portal-backend/src` only
+    has `http.getHealthcheck` so far) and are included so the spec can double as a build checklist, per the
+    wireframes' own "full target-state" scope.
+
+    **Authorization model.** Every user can hold multiple role assignments, each pairing one role
+    (`SuperAdmin` | `Admin` | `Reader`) with one scope: either a single organisation's short code (the same string
+    used as `{orgId}` in these paths, e.g. `DVLA`) or the wildcard `*` (conventionally only held by `SuperAdmin`
+    assignments, granting every organisation). Permissions are fixed per role — they are not configured per
+    assignment — so "permission" below means the `{Resource}.{Action}` string checked on the request, and
+    "role access" means which role(s) can satisfy it and at what scope. This mirrors the existing PSO authorizer
+    pattern (`packages/core/src/middlewares/interfaces/IAuthorizer.ts`'s `psoAuthorizerSchema`, which injects
+    `Organization`/`OrganisationConfig` into `requestContext.authorizer` via a Lambda authorizer + Zod validation)
+    — an equivalent `adminAuthorizerSchema` and its authorizer Lambda don't exist yet and are assumed, not found,
+    in this codebase; see the `bearerAuth` security scheme below for what's assumed about its shape.
+
+    **Pagination.** Standard `limit`/`offset`, matching the wireframes' own numbered pagination UI
+    (`1 2 3 … 65 Next >`) directly — the backend computes true offsets against the DynamoDB-backed repositories
+    in `packages/core/src/repositories`. No list endpoint elsewhere in this repo paginates yet, so this is a new
+    convention for the service, not one copied from existing code.
+
+    **Response envelope.** Every 2xx response is wrapped in `BaseResponseEnvelope` (or a type that composes it
+    via `allOf`), which carries a `Messages` array. This lets the backend surface informational notes, success
+    banners, or soft warnings alongside any response without a separate out-of-band channel. Single-item responses
+    compose `BaseResponseEnvelope` with a typed `Result` field; paginated lists compose it with `PaginationMeta`
+    and a typed `Results` array. `202 Accepted` responses (fire-and-forget actions) return `BaseResponseEnvelope`
+    directly with no additional fields — the backend can populate `Messages` with a human-readable confirmation.
+    Form-validation 400s additionally carry `FieldErrors` on `BadRequestError`; general 400s use `Errors: string[]`
+    from `BaseError` as before.
+
+    **Open conventions assumed by this draft, not yet established in code:**
+    - **403 vs 401.** `packages/core/src/models/Errors` has no `ForbiddenError` (403) class yet — only
+      `UnauthorizedError` (401). The Admin Portal is the first surface in this repo with fine-grained per-request
+      RBAC (PSO/Flex only gate on API key + org), so this draft adds a `ForbiddenError` (403) for "authenticated
+      but lacks the permission/scope for this request", distinct from 401 "not authenticated at all" — following
+      the exact `BaseError` subclass pattern the other error classes use. This class doesn't exist in
+      `packages/core/src/models/Errors` yet.
+    - **Stats shape.** `/stats/*` responses reuse the existing per-notification `Status` enum values from
+      `docs/pso/openapi.yml` (RECEIVED, DISPATCHED, VALIDATION_FAILED, PROCESSING_FAILED, DISPATCHING_FAILED, …),
+      grouped the way the wireframe dashboards display them (Read / Dispatched-not-yet-read / Validation failed /
+      Processing failed / Dispatch failed) — this is this draft's own aggregation, not read off an existing
+      stats implementation (none exists yet).
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Health
+    description: Service health check
+  - name: Session
+    description: The calling user's own identity and permissions
+  - name: Organisations
+    description: Organisations onboarded onto the service
+  - name: Users
+    description: Admin portal users (super admins and organisation admins/readers)
+  - name: Permissions
+    description: Role assignments held by a user
+  - name: Certificates
+    description: mTLS client certificates for an organisation's PSO integration
+  - name: Stats
+    description: Platform- and organisation-level notification volume/status statistics
+  - name: Audit
+    description: Audit log of actions taken in the portal
+
+paths:
+  # ---------------------------------------------------------------------------
+  # Health
+  # ---------------------------------------------------------------------------
+  /v1/status:
+    get:
+      summary: Gets service status
+      description: |
+        Already implemented (`packages/portal-backend/src/handlers/http.getHealthcheck`), included here for
+        completeness alongside its siblings in `docs/flex/openapi.yml` / `docs/pso/openapi.yml`.
+
+        **Permission:** none — unauthenticated.
+      operationId: getStatusV1
+      security: []
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Session
+  # ---------------------------------------------------------------------------
+  /v1/me:
+    get:
+      summary: Gets the signed-in user, their role assignments and allowed actions
+      description: |
+        Returns the caller's own profile plus every role assignment they hold, so the frontend can decide what
+        to render (nav items, buttons, the organisation switcher's list) without duplicating the permission
+        matrix client-side.
+
+        **Permission:** none beyond being signed in.
+        **Role access:** SuperAdmin, Admin and Reader — any signed-in user.
+      operationId: getCurrentUser
+      x-status: proposed
+      tags:
+        - Session
+      responses:
+        '200':
+          description: The current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Organisations
+  # ---------------------------------------------------------------------------
+  /v1/organisations:
+    get:
+      summary: Lists organisations
+      description: |
+        SuperAdmins get every organisation; Admins and Readers only get organisations they hold a role
+        assignment for.
+
+        **Permission:** `Organisations.List`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation(s) (scope = `{orgId}` of each held assignment)
+        - Reader — Own organisation(s) (scope = `{orgId}` of each held assignment)
+      operationId: getOrganisations
+      x-status: proposed
+      tags:
+        - Organisations
+      parameters:
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganisations'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    post:
+      summary: Creates an organisation
+      description: |
+        Rejects with 409 if `OrganisationID` is already taken (comparison is case-insensitive). New organisations
+        start with default config (`MessageRetentionPresent.NotAllowed`, `ChannelsControlPreset.None`,
+        `DeeplinkPreset.None` — see `packages/core/src/models/OrganisationMetadata.ts`), edited afterwards via
+        `updateOrganisationByID`.
+
+        **Permission:** `Organisations.Create`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: createOrganisation
+      x-status: proposed
+      tags:
+        - Organisations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationCreateRequest'
+      responses:
+        '201':
+          description: Organisation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationResponse'
+        '400':
+          description: Bad Request Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '409':
+          description: Organisation ID already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}:
+    get:
+      summary: Gets an organisation by ID
+      description: |
+        **Permission:** `Organisations.Read`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope must equal `{orgId}`)
+        - Reader — Own organisation (scope must equal `{orgId}`)
+      operationId: getOrganisationByID
+      x-status: proposed
+      tags:
+        - Organisations
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Organisation found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    patch:
+      summary: Updates an organisation's display name and configuration
+      description: |
+        `OrganisationID` itself is immutable and rejected with 400 if present in the body (it's embedded in
+        certificate names downstream, per the wireframes' Certificates screen note).
+
+        **Permission:** `Organisations.Update`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: updateOrganisationByID
+      x-status: proposed
+      tags:
+        - Organisations
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationUpdateRequest'
+      responses:
+        '200':
+          description: Organisation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationResponse'
+        '400':
+          description: Bad Request Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Users
+  # ---------------------------------------------------------------------------
+  /v1/users:
+    get:
+      summary: Lists users
+      description: |
+        **Permission:** `Users.List`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope = `{orgId}`) — **undecided**: no Admin-facing users screen exists yet
+          in the wireframes, so Admin access here is anticipated, not confirmed
+        - Reader — no access
+      operationId: getUsers
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - name: search
+          in: query
+          description: Matches against name or email (the wireframes' "Search by name or email" filter)
+          schema:
+            type: string
+        - name: role
+          in: query
+          description: Filters to users holding this role in any organisation they're scoped to
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: organisationId
+          in: query
+          description: Filters to users with a role assignment scoped to this organisation (or `*`)
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserStatus'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsers'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    post:
+      summary: Invites a user
+      description: |
+        Creates the user (Cognito `AdminCreateUser` with `given_name`/`family_name`/`email`) and sends the
+        invitation email with a temporary password valid 24 hours. No role is assigned here — permissions are
+        granted separately via `createUserRole` on the new user's detail screen.
+
+        **Permission:** `Users.Create`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — **undecided** (shown as "Pending" in the wireframes' own permission matrix — admins inviting
+          their own team, scoped to their organisation, is an open product question, not yet signed off)
+        - Reader — no access
+      operationId: createUser
+      x-status: proposed
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: User invited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Bad Request Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '409':
+          description: Email already invited/registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/users/{userId}:
+    get:
+      summary: Gets a user by ID
+      description: |
+        **Permission:** `Users.Read`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: getUserByID
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    patch:
+      summary: Updates a user's name
+      description: |
+        Updates given/family name and syncs the change to Cognito. Logged to the audit log (no extra confirmation
+        step in v1, per the wireframes' note on this screen).
+
+        **Permission:** `Users.Update`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: updateUserByID
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Bad Request Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    delete:
+      summary: Deletes a user
+      description: |
+        No screen in the wireframes uses this yet — `disableUserByID` is what the UI actually calls (disabling
+        keeps audit history; deleting presumably wouldn't). Included as target-state per the design's own
+        catalogue, which lists it as "none yet" under Screens.
+
+        **Permission:** `Users.Delete`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: deleteUserByID
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: User deleted (No content)
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/users/{userId}/invitation:
+    post:
+      summary: Resends a user's invitation
+      description: |
+        Issues a new temporary password and sends a new invitation email. Used for both "Invited" (not yet
+        signed in) and "Invitation expired" statuses.
+
+        **Permission:** `Users.Create`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: resendUserInvitation
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '202':
+          description: Invitation resent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/users/{userId}/mfa/reset:
+    post:
+      summary: Resets a user's MFA enrolment
+      description: |
+        For a lost authenticator device; the user sets up MFA again at next sign-in.
+
+        **Permission:** `Users.ResetMfa`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: resetUserMfa
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '202':
+          description: MFA reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/users/{userId}/disable:
+    post:
+      summary: Disables a user's account
+      description: |
+        Disabled users cannot sign in; their audit history is kept. This is the destructive action the wireframes'
+        account-management panel actually exposes (as opposed to `deleteUserByID`, which has no screen).
+
+        **Permission:** `Users.Disable`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: disableUserByID
+      x-status: proposed
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '202':
+          description: User disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponseEnvelope'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Permissions (role assignments)
+  # ---------------------------------------------------------------------------
+  /v1/users/{userId}/roles:
+    get:
+      summary: Lists a user's role assignments
+      description: |
+        **Permission:** `Permissions.List`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: getUserRoles
+      x-status: proposed
+      tags:
+        - Permissions
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentsListResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    post:
+      summary: Grants a user a role assignment
+      description: |
+        `SuperAdmin` can only be granted with scope `*` ("All organisations (platform)") — rejected with 400 if
+        scoped to a single organisation. Reader isn't offered on this screen yet in the wireframes (undecided
+        whether/when it should be).
+
+        **Permission:** `Permissions.Create`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: createUserRole
+      x-status: proposed
+      tags:
+        - Permissions
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentCreateRequest'
+      responses:
+        '201':
+          description: Role assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentResponse'
+        '400':
+          description: Bad Request Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/users/{userId}/roles/{roleId}:
+    delete:
+      summary: Revokes a user's role assignment
+      description: |
+        **Permission:** `Permissions.Delete`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: deleteUserRole
+      x-status: proposed
+      tags:
+        - Permissions
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: roleId
+          in: path
+          required: true
+          description: RoleAssignmentID (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Role assignment revoked (No content)
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Certificates
+  # ---------------------------------------------------------------------------
+  /v1/organisations/{orgId}/certificates:
+    get:
+      summary: Lists an organisation's mTLS certificates
+      description: |
+        Includes active, expiring, revoked and expired certificates (the wireframes split these into "Active"
+        and a collapsed "Revoked and expired" section client-side).
+
+        **Permission:** `Certificates.List`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope = `{orgId}`)
+        - Reader — Own organisation (scope = `{orgId}`)
+      operationId: getCertificates
+      x-status: proposed
+      tags:
+        - Certificates
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificatesListResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+    post:
+      summary: Generates a new mTLS certificate
+      description: |
+        One click generates a 3-month certificate starting today. Up to 5 active certificates per organisation —
+        rejected with 409 once the cap is hit until one is revoked. The certificate + private key zip is only
+        available once, at generation (no re-downloads); the zip's password is sent by a separate email
+        (see `ZipPasswordEmail` in the wireframes).
+
+        **Permission:** `Certificates.Create`
+        **Role access:** Admin only, scope = `{orgId}` — SuperAdmins are view-only on certificates (no Generate
+        or Revoke), per the wireframes' super-admin-viewing-an-org screen.
+      operationId: createCertificate
+      x-status: proposed
+      tags:
+        - Certificates
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '201':
+          description: |
+            Certificate created. The `Result.DownloadUrl` is single-use and expires quickly — this is the only
+            response that will ever carry it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateCreateResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '409':
+          description: 5 active certificates already exist for this organisation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}/certificates/{certId}:
+    get:
+      summary: Gets a certificate by ID
+      description: |
+        **Permission:** `Certificates.List`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope = `{orgId}`)
+        - Reader — Own organisation (scope = `{orgId}`)
+      operationId: getCertificateByID
+      x-status: proposed
+      tags:
+        - Certificates
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/CertId'
+      responses:
+        '200':
+          description: Certificate found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}/certificates/{certId}/revoke:
+    post:
+      summary: Revokes a certificate
+      description: |
+        **Permission:** `Certificates.Revoke`
+        **Role access:** Admin only, scope = `{orgId}` — SuperAdmins are view only.
+      operationId: revokeCertificateByID
+      x-status: proposed
+      tags:
+        - Certificates
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/CertId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Reason:
+                  type: string
+                  description: (Optional) e.g. "replaced by new certificate"
+      responses:
+        '200':
+          description: Certificate revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}/certificates/{certId}/restore:
+    post:
+      summary: Restores a revoked certificate
+      description: |
+        No screen uses this in the wireframes yet, so there's still no UI entry point to build against — but the
+        access model is now locked in: SuperAdmin only, matching the wireframes' own "maybe super admin only"
+        note. This deliberately differs from `Certificates.Create`/`Certificates.Revoke` (Admin-only, scoped to
+        their own organisation) — restoring is an oversight action, not routine certificate management.
+
+        **Permission:** `Certificates.Restore`
+        **Role access:** SuperAdmin only, scope `*`. Admin and Reader — no access.
+      operationId: restoreCertificateByID
+      x-status: proposed
+      tags:
+        - Certificates
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/CertId'
+      responses:
+        '200':
+          description: Certificate restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Stats
+  # ---------------------------------------------------------------------------
+  /v1/stats/platform:
+    get:
+      summary: Gets platform-wide notification stats
+      description: |
+        Powers the Overview dashboard's tiles, chart and rejected-requests figures across all organisations.
+
+        **Permission:** `Stats.Read` (scope `*`)
+        **Role access:** SuperAdmin only.
+      operationId: getPlatformStats
+      x-status: proposed
+      tags:
+        - Stats
+      parameters:
+        - $ref: '#/components/parameters/StatsPeriod'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformStatsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/stats/queues:
+    get:
+      summary: Gets live SQS queue depth/throughput stats
+      description: |
+        Powers the Overview dashboard's "Queues" table (Processing, Group processing, Dispatch, Analytics —
+        waiting / in progress / dead-letter / oldest message age).
+
+        **Permission:** `Stats.Read` (scope `*`)
+        **Role access:** SuperAdmin only.
+      operationId: getQueueStats
+      x-status: proposed
+      tags:
+        - Stats
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueStatsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}/stats:
+    get:
+      summary: Gets an organisation's notification stats
+      description: |
+        Powers the per-organisation Dashboard (same screen for Admin and SuperAdmin-viewing-an-org, per the
+        wireframes' note — the only difference is the yellow super-admin bar).
+
+        **Permission:** `Stats.Read`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope = `{orgId}`)
+        - Reader — Own organisation (scope = `{orgId}`)
+      operationId: getOrganisationStats
+      x-status: proposed
+      tags:
+        - Stats
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/StatsPeriod'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationStatsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  # ---------------------------------------------------------------------------
+  # Audit
+  # ---------------------------------------------------------------------------
+  /v1/audit-events:
+    get:
+      summary: Lists platform-wide audit events
+      description: |
+        **Permission:** `AuditEvents.List` (scope `*`)
+        **Role access:** SuperAdmin only.
+      operationId: getAuditEvents
+      x-status: proposed
+      tags:
+        - Audit
+      parameters:
+        - $ref: '#/components/parameters/AuditFrom'
+        - $ref: '#/components/parameters/AuditTo'
+        - $ref: '#/components/parameters/AuditUser'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditOrganisationId'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEvents'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/audit-events/export:
+    get:
+      summary: Exports platform-wide audit events as CSV
+      description: |
+        Same filters as `getAuditEvents`, streamed as `text/csv` instead of paginated JSON.
+
+        **Permission:** `AuditEvents.Export`
+        **Role access:** SuperAdmin only, scope `*`.
+      operationId: exportAuditEvents
+      x-status: proposed
+      tags:
+        - Audit
+      parameters:
+        - $ref: '#/components/parameters/AuditFrom'
+        - $ref: '#/components/parameters/AuditTo'
+        - $ref: '#/components/parameters/AuditUser'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditOrganisationId'
+      responses:
+        '200':
+          description: CSV export
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+  /v1/organisations/{orgId}/audit-events:
+    get:
+      summary: Lists an organisation's audit events
+      description: |
+        **Permission:** `AuditEvents.List`
+        **Role access:**
+        - SuperAdmin — All organisations (scope `*`)
+        - Admin — Own organisation (scope = `{orgId}`)
+        - Reader — no access
+      operationId: getOrganisationAuditEvents
+      x-status: proposed
+      tags:
+        - Audit
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/AuditFrom'
+        - $ref: '#/components/parameters/AuditTo'
+        - $ref: '#/components/parameters/AuditUser'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEvents'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: Not Found Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Cognito-issued token from the Admin Portal's hosted-UI OAuth authorization-code flow
+        (`packages/infrastructure/cdk/constructs/bases/UNSCognitoConstruct.ts` — `openid`/`email`/`profile` scopes,
+        MFA required). A Lambda authorizer is assumed to validate this token and attach the resolved identity to
+        `requestContext.authorizer`, mirroring the existing `psoAuthorizerSchema` pattern in
+        `packages/core/src/middlewares/interfaces/IAuthorizer.ts` — e.g. an `adminAuthorizerSchema` carrying
+        `UserID` and the caller's `RoleAssignment[]`. Neither the authorizer Lambda nor this schema exist in the
+        codebase yet; this is this draft's assumption for how role/scope checks would be implemented, not a
+        documented decision.
+
+  parameters:
+    OrgId:
+      name: orgId
+      in: path
+      required: true
+      description: Organisation short code (e.g. `DVLA`), or `*` meaning every organisation where a wildcard is valid
+      schema:
+        type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: UserID (UUID)
+      schema:
+        type: string
+        format: uuid
+    CertId:
+      name: certId
+      in: path
+      required: true
+      description: CertificateID
+      schema:
+        type: string
+    Offset:
+      name: offset
+      in: query
+      description: Number of items to skip before the first one returned. Omit (or 0) for the first page.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    StatsPeriod:
+      name: period
+      in: query
+      schema:
+        type: string
+        enum: ['24h', '7d', '30d']
+        default: '24h'
+    AuditFrom:
+      name: from
+      in: query
+      schema:
+        type: string
+        format: date
+    AuditTo:
+      name: to
+      in: query
+      schema:
+        type: string
+        format: date
+    AuditUser:
+      name: user
+      in: query
+      description: Matches against user name or email
+      schema:
+        type: string
+    AuditEventType:
+      name: eventType
+      in: query
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/AuditEventType'
+    AuditOrganisationId:
+      name: organisationId
+      in: query
+      schema:
+        type: string
+
+  schemas:
+    # --- Response envelope ---------------------------------------------------
+    ResponseMessage:
+      type: object
+      required:
+        - Title
+        - Description
+        - Level
+      properties:
+        Title:
+          type: string
+        Description:
+          type: string
+        Level:
+          type: string
+          enum:
+            - INFO
+            - SUCCESS
+            - ERROR
+
+    BaseResponseEnvelope:
+      description: |
+        Common base for all 2xx responses. Every success response extends this via `allOf` so the frontend
+        always receives a `Messages` array for surfacing banners/toasts without a separate channel.
+        `202 Accepted` responses (fire-and-forget actions) return this directly with no extra fields.
+      type: object
+      required:
+        - Messages
+      properties:
+        Messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseMessage'
+
+    PaginationMeta:
+      description: |
+        Shared pagination fields composed into every paginated list response alongside `BaseResponseEnvelope`.
+      type: object
+      required:
+        - Offset
+        - Limit
+      properties:
+        Offset:
+          type: integer
+          minimum: 0
+          description: Echoes the request's `offset`
+        Limit:
+          type: integer
+          minimum: 1
+          description: Echoes the request's `limit`
+        Total:
+          type: integer
+          description: Total matching items independent of this page's limit/offset; omitted when count is expensive
+
+    FieldValidationError:
+      type: object
+      required:
+        - Field
+        - Message
+      properties:
+        Field:
+          type: string
+          description: Dot-notation path to the invalid field, e.g. "OrganisationID" or "Config.MessageRetention.Max"
+        Message:
+          type: string
+        Code:
+          type: string
+          description: Machine-readable slug, e.g. "too_long", "invalid_format", "already_taken"
+
+    # --- Session / core identity -------------------------------------------
+    Status:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: boolean
+
+    StatusResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Status'
+
+    Role:
+      type: string
+      enum:
+        - SuperAdmin
+        - Admin
+        - Reader
+
+    RoleAssignment:
+      type: object
+      required:
+        - RoleAssignmentID
+        - UserID
+        - Role
+        - Scope
+        - CreatedAt
+      properties:
+        RoleAssignmentID:
+          type: string
+          format: uuid
+        UserID:
+          type: string
+          format: uuid
+        Role:
+          $ref: '#/components/schemas/Role'
+        Scope:
+          type: string
+          description: An organisation short code (e.g. `DVLA`), or `*` for every organisation
+        CreatedAt:
+          type: string
+          format: date-time
+
+    RoleAssignmentCreateRequest:
+      type: object
+      required:
+        - Role
+        - Scope
+      properties:
+        Role:
+          $ref: '#/components/schemas/Role'
+        Scope:
+          type: string
+          description: "Organisation short code, or `*` (only valid with `Role: SuperAdmin`)"
+
+    RoleAssignmentsListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoleAssignment'
+
+    RoleAssignmentResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/RoleAssignment'
+
+    CurrentUser:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required:
+            - RoleAssignments
+          properties:
+            RoleAssignments:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoleAssignment'
+
+    CurrentUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/CurrentUser'
+
+    # --- Users ---------------------------------------------------------------
+    UserStatus:
+      type: string
+      enum:
+        - INVITED
+        - ACTIVE
+        - INVITATION_EXPIRED
+        - DISABLED
+
+    User:
+      type: object
+      required:
+        - UserID
+        - Email
+        - GivenName
+        - FamilyName
+        - Status
+        - CreatedAt
+      properties:
+        UserID:
+          type: string
+          format: uuid
+        CognitoSub:
+          type: string
+          description: Linked at first sign-in; absent for a user who has never signed in
+        Email:
+          type: string
+          format: email
+        GivenName:
+          type: string
+        FamilyName:
+          type: string
+        Status:
+          $ref: '#/components/schemas/UserStatus'
+        MfaConfigured:
+          type: boolean
+        CreatedAt:
+          type: string
+          format: date-time
+        LastSeenAt:
+          type: string
+          format: date-time
+        InvitationSentAt:
+          type: string
+          format: date-time
+        InvitationExpiresAt:
+          type: string
+          format: date-time
+
+    UserCreateRequest:
+      type: object
+      required:
+        - GivenName
+        - FamilyName
+        - Email
+      properties:
+        GivenName:
+          type: string
+        FamilyName:
+          type: string
+        Email:
+          type: string
+          format: email
+          description: They'll sign in with this address
+
+    UserUpdateRequest:
+      type: object
+      properties:
+        GivenName:
+          type: string
+        FamilyName:
+          type: string
+
+    UserResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/User'
+
+    PaginatedUsers:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/User'
+
+    # --- Organisations ---------------------------------------------------------
+    OrganisationStatus:
+      type: string
+      enum:
+        - ONBOARDING
+        - LIVE
+      description: ONBOARDING from creation until the organisation sends its first notification, then LIVE
+
+    OrganisationAdminStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+      description: ACTIVE if at least one admin has signed in and isn't disabled
+
+    OrganisationChannel:
+      type: string
+      enum:
+        - PUSH_NOTIFICATION_AND_MESSAGE_CENTRE
+        - MESSAGE_CENTRE_ONLY
+      description: Matches the existing `ChannelsEnum` (packages/core/src/models/ChannelsEnum.ts)
+
+    OrganisationConfig:
+      description: Verbatim shape of IOrganisationConfig (packages/core/src/repositories/interfaces/IOrganisationRecord.ts)
+      type: object
+      properties:
+        MessageRetention:
+          type: object
+          properties:
+            Allowed:
+              type: boolean
+            Min:
+              type: integer
+              minimum: 1
+              description: Required when Allowed is true
+            Max:
+              type: integer
+              minimum: 1
+              description: Required when Allowed is true; must be >= Min
+        Channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganisationChannel'
+        DeeplinkAllowList:
+          type: array
+          items:
+            type: object
+            properties:
+              protocol:
+                type: string
+                example: 'govuk:'
+              hostname:
+                type: string
+
+    Organisation:
+      type: object
+      required:
+        - OrganisationID
+        - DisplayName
+        - Status
+        - AdminStatus
+        - OrganisationConfig
+      properties:
+        OrganisationID:
+          type: string
+          description: Short code, immutable once created (used as {orgId} throughout this API)
+        DisplayName:
+          type: string
+        Status:
+          $ref: '#/components/schemas/OrganisationStatus'
+        AdminStatus:
+          $ref: '#/components/schemas/OrganisationAdminStatus'
+        OrganisationConfig:
+          $ref: '#/components/schemas/OrganisationConfig'
+        NextCertificateExpiry:
+          type: string
+          format: date-time
+          description: Earliest expiry among this organisation's active certificates, if any
+
+    OrganisationCreateRequest:
+      type: object
+      required:
+        - DisplayName
+        - OrganisationID
+      properties:
+        DisplayName:
+          type: string
+          description: How the organisation appears across Notifications admin. Changeable later via updateOrganisationByID
+        OrganisationID:
+          type: string
+          pattern: '^[a-zA-Z0-9]{2,20}$'
+          description: |
+            Short code used in certificate names (e.g. `hmrc.2026-11-13.2027-02-13`). 2-20 letters/numbers,
+            no spaces. Immutable once created; rejected with 409 if taken (case-insensitive)
+
+    OrganisationUpdateRequest:
+      type: object
+      properties:
+        DisplayName:
+          type: string
+        OrganisationConfig:
+          $ref: '#/components/schemas/OrganisationConfig'
+
+    OrganisationResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Organisation'
+
+    PaginatedOrganisations:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Organisation'
+
+    # --- Certificates ---------------------------------------------------------
+    CertificateStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - EXPIRING_SOON
+        - EXPIRED
+        - REVOKED
+
+    Certificate:
+      type: object
+      required:
+        - CertificateID
+        - OrganisationID
+        - ValidFrom
+        - ExpiresAt
+        - Status
+        - GeneratedBy
+      properties:
+        CertificateID:
+          type: string
+          description: e.g. dvla.2026-11-13.2027-02-13
+        OrganisationID:
+          type: string
+        ValidFrom:
+          type: string
+          format: date-time
+        ExpiresAt:
+          type: string
+          format: date-time
+        Status:
+          $ref: '#/components/schemas/CertificateStatus'
+        GeneratedBy:
+          type: string
+          format: uuid
+          description: UserID
+        RevokedAt:
+          type: string
+          format: date-time
+        RevokedReason:
+          type: string
+
+    CertificateCreateResult:
+      allOf:
+        - $ref: '#/components/schemas/Certificate'
+        - type: object
+          required:
+            - DownloadUrl
+          properties:
+            DownloadUrl:
+              type: string
+              format: url
+              description: |
+                Single-use link to the certificate + private key zip. The zip's password is sent separately by
+                email (see the wireframes' ZipPasswordEmail screen) — never returned in this response
+
+    CertificateResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/Certificate'
+
+    CertificateCreateResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/CertificateCreateResult'
+
+    CertificatesListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Certificate'
+
+    # --- Stats -----------------------------------------------------------------
+    # NotificationStatusSummary reuses the existing per-notification Status enum values from docs/pso/openapi.yml,
+    # grouped the way the wireframe dashboards display them. This grouping is this draft's own assumption.
+    NotificationStatusSummary:
+      type: object
+      properties:
+        Received:
+          type: integer
+        DispatchedNotYetRead:
+          type: integer
+        Read:
+          type: integer
+        ValidationFailed:
+          type: integer
+        ProcessingFailed:
+          type: integer
+        DispatchFailed:
+          type: integer
+
+    StatsSeriesPoint:
+      type: object
+      required:
+        - Timestamp
+      properties:
+        Timestamp:
+          type: string
+          format: date-time
+        Counts:
+          $ref: '#/components/schemas/NotificationStatusSummary'
+
+    PlatformStats:
+      type: object
+      properties:
+        Totals:
+          $ref: '#/components/schemas/NotificationStatusSummary'
+        ReadInMessageCentrePercent:
+          type: number
+        MedianReceivedToDispatchedSeconds:
+          type: number
+        Series:
+          type: array
+          description: One point per hour (24h period) or per day (7d/30d)
+          items:
+            $ref: '#/components/schemas/StatsSeriesPoint'
+        RejectedRequests:
+          type: object
+          properties:
+            RefusedAtMtls:
+              type: integer
+              description: Bad or revoked certificate
+            BlockedByWaf:
+              type: integer
+        ByOrganisation:
+          type: array
+          items:
+            type: object
+            properties:
+              OrganisationID:
+                type: string
+              DisplayName:
+                type: string
+              Counts:
+                $ref: '#/components/schemas/NotificationStatusSummary'
+              FailureRate:
+                type: number
+
+    OrganisationStats:
+      type: object
+      properties:
+        Totals:
+          $ref: '#/components/schemas/NotificationStatusSummary'
+        ReadInMessageCentrePercent:
+          type: number
+        Series:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsSeriesPoint'
+
+    QueueStats:
+      type: object
+      properties:
+        Queues:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                enum: ['Processing', 'GroupProcessing', 'Dispatch', 'Analytics']
+              Waiting:
+                type: integer
+              InProgress:
+                type: integer
+              DeadLetter:
+                type: integer
+              OldestMessageAgeSeconds:
+                type: integer
+
+    PlatformStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/PlatformStats'
+
+    OrganisationStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/OrganisationStats'
+
+    QueueStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - type: object
+          required:
+            - Result
+          properties:
+            Result:
+              $ref: '#/components/schemas/QueueStats'
+
+    # --- Audit -------------------------------------------------------------------
+    AuditEventType:
+      type: string
+      description: |
+        Assumed grouping matching the wireframes' filter checkboxes (Sign-in and MFA / Users and permissions /
+        Certificates / Organisations / Organisation switched) - exact enum values not yet decided in code
+      enum:
+        - SIGN_IN
+        - MFA_RESET
+        - USER_INVITED
+        - USER_UPDATED
+        - USER_DISABLED
+        - ACCESS_GIVEN
+        - ACCESS_REMOVED
+        - ORGANISATION_CREATED
+        - ORGANISATION_UPDATED
+        - ORGANISATION_VIEWED
+        - CERTIFICATE_GENERATED
+        - CERTIFICATE_REVOKED
+        - ORGANISATION_SWITCHED
+
+    AuditEvent:
+      type: object
+      required:
+        - AuditEventID
+        - Timestamp
+        - EventType
+        - UserID
+      properties:
+        AuditEventID:
+          type: string
+          format: uuid
+        Timestamp:
+          type: string
+          format: date-time
+        EventType:
+          $ref: '#/components/schemas/AuditEventType'
+        UserID:
+          type: string
+          format: uuid
+        UserDisplayName:
+          type: string
+        OrganisationID:
+          type: string
+        Details:
+          type: string
+          description: Free-text context, e.g. "Priya Shah as admin" or a certificate ID
+
+    PaginatedAuditEvents:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponseEnvelope'
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required:
+            - Results
+          properties:
+            Results:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditEvent'
+
+    # --- Errors --------------------------------------------------------------
+    # Matches packages/core/src/models/Errors exactly: BaseError{Status,HttpError,Errors} (see
+    # httpErrorHandlerMiddleware.ts), with named subtypes as plain aliases carrying no extra fields.
+    BaseError:
+      type: object
+      properties:
+        Status:
+          type: integer
+        HttpError:
+          type: string
+        Errors:
+          type: array
+          minItems: 0
+          maxItems: 100
+          items:
+            type: string
+
+    BadRequestError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+        - type: object
+          properties:
+            FieldErrors:
+              type: array
+              description: Field-level validation failures; only populated on form-validation 400s, never alongside Errors
+              items:
+                $ref: '#/components/schemas/FieldValidationError'
+    UnauthorizedError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+    NotFoundError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+    ConflictError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+      description: |
+        409 — no existing error class for this in packages/core/src/models/Errors; proposed new subclass
+        following the same BaseError pattern (alongside ForbiddenError below)
+    ExpectationFailedError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+    InternalServerError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+    ForbiddenError:
+      allOf:
+        - $ref: '#/components/schemas/BaseError'
+      description: |
+        403 — "authenticated but lacks the permission/scope for this request". Proposed new subclass; doesn't
+        exist in packages/core/src/models/Errors yet (see this spec's top-level description)
