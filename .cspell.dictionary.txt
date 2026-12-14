@@ -51,6 +51,7 @@ hmrc
 hostedzone
 hostedzonename
 iamr
+iamrpol
 incl
 ionide
 jittering
@@ -66,9 +67,9 @@ middy
 miscalibrated
 mtls
 mtlscertificaterevocationauthorizer
-notificationcentre
-notif
 noexs
+notif
+notificationcentre
 oneline
 onesignal
 opport

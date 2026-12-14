@@ -102,8 +102,7 @@ const SSMParameters = {
     Account: staticParam('flex/account', 'string', 'null'),
     Vpce: staticParam('flex/vpce', 'string', 'null'),
     Evo: {
-      Account: staticParam('flex-evo/account', 'string', 'null'),
-      Vpce: staticParam('flex-evo/vpce', 'string', 'null'),
+      Consumers: staticParam('flex-evo/consumers', 'string', '[]'),
     },
   },
   Portal: {
