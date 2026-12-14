@@ -18,7 +18,7 @@ interface Tokens {
 
 export interface Session {
   expiresAt: Date;
-  isExpired: boolean;
+  isExpired: () => boolean;
   sub: string;
   email?: string;
   givenName?: string;
@@ -58,7 +58,7 @@ export function getSession(): Session | null {
   const expiresAt = new Date((claims.exp as number) * 1000);
   return {
     expiresAt,
-    isExpired: Date.now() > expiresAt.getTime(),
+    isExpired: () => Date.now() > expiresAt.getTime(),
     sub: claims.sub as string,
     email: claims.email as string | undefined,
     givenName: claims.given_name as string | undefined,
@@ -68,7 +68,7 @@ export function getSession(): Session | null {
 
 export async function requireAuth(): Promise<void> {
   const session = getSession();
-  if (session && !session.isExpired) return;
+  if (session && !session.isExpired()) return;
   const verifier = generateVerifier();
   const challenge = await generateChallenge(verifier);
   sessionStorage.setItem(VERIFIER_KEY, verifier);

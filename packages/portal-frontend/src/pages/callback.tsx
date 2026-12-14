@@ -1,12 +1,12 @@
 import { Island } from '../components/Island';
-import CallbackHandler from '../islands/CallbackHandler';
+import SignInCallbackHandler from '../islands/SignInCallbackHandler';
 import { Template } from '../layout/Template';
 
-export default function CallbackPage() {
+export default function SignInCallbackPage() {
   return (
     <Template pageTitle="Signing in" navigation={[]}>
-      <Island name="callback-handler" props={{}}>
-        <CallbackHandler />
+      <Island name="sign-in-callback-handler" props={{}}>
+        <SignInCallbackHandler />
       </Island>
     </Template>
   );

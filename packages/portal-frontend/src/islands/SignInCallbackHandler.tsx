@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { handleCallback } from '../auth';
 
-export default function CallbackHandler() {
+export default function SignInCallbackHandler() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
