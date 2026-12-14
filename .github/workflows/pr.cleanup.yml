@@ -49,11 +49,15 @@ jobs:
         run: pnpm run build
 
       - name: 💣 CDK Ephemeral Build Removal
-        run: pnpm run cdk destroy uns-${{github.event.number}}-stack uns-${{github.event.number}}-global-stack --force true && pnpm run cdk:ephemeral:cleanup:ssm
+        run: pnpm run cdk destroy uns-${{github.event.number}}-stack uns-${{github.event.number}}-global-stack --force true
         env:
           pr_number: ${{ github.event.number }}
           region: ${{ vars.AWS_REGION }}
           env: ${{ github.event.number }}
 
-      - name: 🧹 Cleanup orphaned log groups
-        run: pnpm tsx scripts/developer-sandbox-cleanup.ts ${{ github.event.number }}
+      - name: 🧹 Cleanup orphaned resources
+        run: pnpm run cdk:ephemeral:cleanup
+        env:
+          pr_number: ${{ github.event.number }}
+          region: ${{ vars.AWS_REGION }}
+          env: ${{ github.event.number }}
