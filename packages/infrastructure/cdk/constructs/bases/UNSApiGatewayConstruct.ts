@@ -63,6 +63,7 @@ export interface UNSAPIGatewayGatewayProps {
   readonly type: 'MTLS' | 'PRIVATE' | 'PUBLIC';
   readonly domain?: string;
   readonly authorizer?: IAuthorizer;
+  readonly authorizationType?: AuthorizationType;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
   readonly originHeaderSecret?: Secret;
@@ -222,7 +223,7 @@ export class UNSAPIGatewayGateway extends Construct {
         ? AuthorizationType.IAM
         : this.props.mtls
           ? AuthorizationType.CUSTOM
-          : undefined,
+          : this.props.authorizationType,
       // If usage plan defaults are in place - all endpoints require an API key
       apiKeyRequired: this.props.usagePlanDefaults !== undefined,
     });

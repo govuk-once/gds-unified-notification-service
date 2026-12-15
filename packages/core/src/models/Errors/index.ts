@@ -3,6 +3,7 @@ export * from './BadRequestError';
 export * from './BaseError';
 export * from './ConflictError';
 export * from './ExpectationFailedError';
+export * from './ForbiddenError';
 export * from './InternalServerError';
 export * from './NotFoundError';
 export * from './TooManyRequestsError';

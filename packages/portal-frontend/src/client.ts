@@ -22,6 +22,7 @@ if (pathname !== '/callback' && pathname !== '/sign-out') {
 
 // Lazily imported so a page with no islands never downloads Preact or any island code.
 const islands: Record<string, () => Promise<{ default: unknown }>> = {
+  'current-user-panel': () => import('./islands/CurrentUserPanel'),
   'user-search': () => import('./islands/UserSearch'),
   'sign-in-callback-handler': () => import('./islands/SignInCallbackHandler'),
   'sign-out-handler': () => import('./islands/SignOutHandler'),

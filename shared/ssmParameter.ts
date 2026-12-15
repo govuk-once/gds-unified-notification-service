@@ -118,6 +118,14 @@ const SSMParameters = {
     CloudFront: {
       DistributionId: infraParam('portal/cloudfront/distributionId', 'string'),
     },
+    Admin: {
+      UsersTable: {
+        Attributes: infraParam('portal/admin/users/table/attributes', 'json'),
+      },
+      RoleAssignmentsTable: {
+        Attributes: infraParam('portal/admin/role-assignments/table/attributes', 'json'),
+      },
+    },
   },
   AnalyticsExport: {
     LogGroup: {

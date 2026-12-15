@@ -37,7 +37,7 @@ import { ValidationService } from '@common/services/validationService';
 import { InMemoryTTLCache } from '@common/utils';
 import SSMParameters from '@shared/ssmParameter';
 
-enum Mode {
+export enum Mode {
   SINGLETON,
   TIMEBOUND_SINGLETON,
   NEW_INSTANCE,
@@ -45,7 +45,7 @@ enum Mode {
 }
 const serviceCacheTTL = new InMemoryTTLCache<string, object>(60000);
 const serviceCache = {} as Record<string, object>;
-const ioc = <Instance>(key: string, mode: Mode, fn: () => Instance) => {
+export const ioc = <Instance>(key: string, mode: Mode, fn: () => Instance) => {
   return () => {
     // Create a single instance and always re-use it on subsequent requests
     if (mode == Mode.SINGLETON) {
