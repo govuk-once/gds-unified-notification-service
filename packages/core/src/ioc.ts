@@ -10,6 +10,7 @@ import { SSMClient } from '@aws-sdk/client-ssm';
 import { ServiceMisconfigurationError } from '@common/models/Errors/InternalServerError';
 import {
   CampaignsDynamoRepository,
+  DynamoTransactionService,
   GroupStoreDynamoRepository,
   MTLSRevocationDynamoRepository,
   NotificationsDynamoRepository,
@@ -26,6 +27,7 @@ import {
   ContentValidationService,
   DispatchQueueService,
   KnownMetrics,
+  NotificationEventService,
   NotificationService,
   ObservabilityService,
   ProcessingQueueService,
@@ -232,6 +234,25 @@ export const iocGetGroupStoreDynamoRepository = ioc(
       iocGetConfigurationService(),
       iocGetObservabilityService(),
       iocGetDynamoClient()
+    )
+);
+
+export const iocGetDynamoTransactionService = ioc(
+  'DynamoTransactionService',
+  Mode.SINGLETON,
+  () => new DynamoTransactionService(iocGetObservabilityService(), iocGetDynamoClient())
+);
+
+// Services - Notification events
+export const iocGetNotificationEventService = ioc(
+  'NotificationEventService',
+  Mode.TIMEBOUND_SINGLETON,
+  async () =>
+    new NotificationEventService(
+      iocGetObservabilityService(),
+      await iocGetNotificationDynamoRepository(),
+      await iocGetCampaignsDynamoRepository(),
+      iocGetDynamoTransactionService()
     )
 );
 

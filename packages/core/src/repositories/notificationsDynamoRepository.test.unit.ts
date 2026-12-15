@@ -1,13 +1,18 @@
 import { InternalServerError } from '@common/models/Errors/InternalServerError';
+import { AttributeValue, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
-import { ParsingFailedError } from '@common/models';
+import { NotFoundError, NotificationStateEnum, ParsingFailedError } from '@common/models';
 import { IDynamoAttributesSchema, IMessageRecord } from '@common/repositories/interfaces';
-import { NotificationsDynamoRepository } from '@common/repositories/notificationsDynamoRepository';
+import {
+  APPLIED_EVENT_IDS_ATTRIBUTE,
+  NotificationsDynamoRepository,
+} from '@common/repositories/notificationsDynamoRepository';
 import DateInSeconds from '@common/utils/dateInSeconds';
 import SSMParameters from '@shared/ssmParameter';
 import {
   iocSpies,
   mockAWSClientsExpectedBehaviour,
+  mockIAnalytics,
   mockIMessageRecord,
   mockIProcessedMessage,
   mockIProcessedMessageRecord,
@@ -545,6 +550,120 @@ describe('NotificationsDynamoRepository', async () => {
 
       // Assert
       expect(result).toEqual({ ...messageRecordWithExpiration, ExpirationDateTime: undefined });
+    });
+  });
+
+  describe('applyEvent', () => {
+    const event = mockIAnalytics('eb456589-f3e2-4384-9344-853ad05147e5', NotificationStateEnum.RECEIVED);
+    const appliedItem: Record<string, AttributeValue> = marshall({
+      NotificationID: event.NotificationID,
+      Events: [event],
+      [APPLIED_EVENT_IDS_ATTRIBUTE]: new Set([event.EventID]),
+    });
+
+    const conditionalCheckFailed = (item?: Record<string, AttributeValue>) =>
+      new ConditionalCheckFailedException({ $metadata: {}, message: 'The conditional request failed', Item: item });
+
+    beforeEach(() => {
+      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockResolvedValue({});
+    });
+
+    describe('buildApplyEventUpdate', () => {
+      it('should build an update that appends the event guarded by EventID and the notification existing', () => {
+        // Act
+        const result = instance.buildApplyEventUpdate(event);
+
+        // Assert
+        expect(result).toEqual({
+          TableName: 'mockNotificationsDynamoRepositoryName',
+          Key: marshall({ NotificationID: event.NotificationID }),
+          ConditionExpression: 'attribute_exists(#key) AND NOT contains(#applied, :eventID)',
+          UpdateExpression: 'SET #events = list_append(#events, :events) ADD #applied :eventIDs',
+          ExpressionAttributeNames: {
+            '#key': 'NotificationID',
+            '#events': 'Events',
+            '#applied': APPLIED_EVENT_IDS_ATTRIBUTE,
+          },
+          ExpressionAttributeValues: marshall({
+            ':events': [event],
+            ':eventID': event.EventID,
+            ':eventIDs': new Set([event.EventID]),
+          }),
+          ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
+        });
+      });
+    });
+
+    it('should send the event update as a single UpdateItem', async () => {
+      // Act
+      const result = await instance.applyEvent(event);
+
+      // Assert
+      expect(result).toBe(true);
+      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledTimes(1);
+      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledWith({
+        ...instance.buildApplyEventUpdate(event),
+        ReturnConsumedCapacity: 'TOTAL',
+      });
+    });
+
+    it('should return false without throwing when the EventID has already been applied', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValueOnce(conditionalCheckFailed(appliedItem));
+
+      // Act
+      const result = await instance.applyEvent(event);
+
+      // Assert
+      expect(result).toBe(false);
+      expect(observabilityMocks.logger.error).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundError when the notification does not exist', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValueOnce(conditionalCheckFailed());
+
+      // Act
+      const result = instance.applyEvent(event);
+
+      // Assert
+      await expect(result).rejects.toThrow(NotFoundError);
+    });
+
+    it('should log and rethrow any other failure', async () => {
+      // Arrange
+      const error = new Error('ProvisionedThroughputExceeded');
+      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValueOnce(error);
+
+      // Act
+      const result = instance.applyEvent(event);
+
+      // Assert
+      await expect(result).rejects.toThrow(error);
+      expect(observabilityMocks.logger.error).toHaveBeenCalledWith(
+        'Failure in applying event to record in table',
+        expect.objectContaining({ NotificationID: event.NotificationID, EventID: event.EventID })
+      );
+    });
+
+    describe('resolveApplyEventConditionFailure', () => {
+      it('should return false when the existing item already holds the EventID', () => {
+        // Act, Assert
+        expect(instance.resolveApplyEventConditionFailure(appliedItem, event)).toBe(false);
+      });
+
+      it('should throw NotFoundError when there is no existing item', () => {
+        // Act, Assert
+        expect(() => instance.resolveApplyEventConditionFailure(undefined, event)).toThrow(NotFoundError);
+      });
+
+      it('should throw NotFoundError when the existing item does not hold the EventID', () => {
+        // Arrange
+        const item: Record<string, AttributeValue> = marshall({ NotificationID: event.NotificationID, Events: [] });
+
+        // Act, Assert
+        expect(() => instance.resolveApplyEventConditionFailure(item, event)).toThrow(NotFoundError);
+      });
     });
   });
 

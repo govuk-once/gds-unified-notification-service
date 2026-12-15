@@ -1,5 +1,7 @@
 import { FullBatchFailureError } from '@aws-lambda-powertools/batch';
-import { NotificationStateEnum } from '@common/models';
+import { NotFoundError, NotificationStateEnum } from '@common/models';
+import { MetricsLabels } from '@common/services';
+import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import { QueueEvent } from '@common/operations/queueOperation';
 import { IAnalytics } from '@common/models/interfaces';
 import { Analytics } from '@pso/handlers/sqs.analytics/handler';
@@ -47,9 +49,7 @@ describe('Analytics QueueHandler', async () => {
     mockServicesExpectedBehaviour(serviceMocks);
 
     instance = new Analytics(serviceMocks.configurationServiceMock, observabilityMocks, () => ({
-      cache: Promise.resolve(serviceMocks.cacheServiceMock),
-      notifications: Promise.resolve(serviceMocks.notificationsDynamoRepositoryMock),
-      campaigns: Promise.resolve(serviceMocks.campaignsDynamoRepositoryMock),
+      notificationEvents: Promise.resolve(serviceMocks.notificationEventServiceMock),
       analyticsLogService: Promise.resolve(serviceMocks.analyticsLogServiceMock),
     }));
     handler = instance.handler();
@@ -60,25 +60,13 @@ describe('Analytics QueueHandler', async () => {
     expect(instance.operationId).toBe('analytics');
   });
 
-  it('should process valid records and store analytics events in DynamoDB', async () => {
+  it('should apply the analytics event to the notification', async () => {
     // Act
     await handler(event, context);
 
     // Assert
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledWith(message);
-  });
-
-  it('should process valid records and update cache to processing', async () => {
-    // Act
-    await handler(event, context);
-
-    // Assert
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledWith(
-      '/DEP1/7351e7c8-7314-4d2b-a590-4f053c6ef80f/Status',
-      message.Event
-    );
+    expect(serviceMocks.notificationEventServiceMock.applyEvent).toHaveBeenCalledTimes(1);
+    expect(serviceMocks.notificationEventServiceMock.applyEvent).toHaveBeenCalledWith(message);
   });
 
   it('should process valid records and handle missing values', async () => {
@@ -90,43 +78,92 @@ describe('Analytics QueueHandler', async () => {
     await handler(missingEventEvent, context);
 
     // Assert
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledWith({
+    expect(serviceMocks.notificationEventServiceMock.applyEvent).toHaveBeenCalledWith({
       ...missingEventBody,
       Event: NotificationStateEnum.UNKNOWN,
     });
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledWith(
-      '/DEP1/7351e7c8-7314-4d2b-a590-4f053c6ef80f/Status',
-      NotificationStateEnum.UNKNOWN
+  });
+
+  it('should export the event to cloudwatch after it has been applied', async () => {
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result).toEqual({ batchItemFailures: [] });
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledWith(message);
+    expect(serviceMocks.notificationEventServiceMock.applyEvent.mock.invocationCallOrder[0]).toBeLessThan(
+      serviceMocks.analyticsLogServiceMock.logAnalytics.mock.invocationCallOrder[0]
     );
   });
 
-  it('should export processed analytics to cloudwatch', async () => {
+  it('should report a batch item failure and not export when applying the event fails', async () => {
+    // Arrange
+    serviceMocks.notificationEventServiceMock.applyEvent.mockRejectedValueOnce(
+      new Error('TransactionCanceledException')
+    );
+
     // Act
-    await handler(event, context);
+    const result = handler(event, context);
 
     // Assert
+    await expect(result).rejects.toThrow(FullBatchFailureError);
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('should report a batch item failure when the notification does not exist', async () => {
+    // Arrange
+    serviceMocks.notificationEventServiceMock.applyEvent.mockRejectedValueOnce(new NotFoundError());
+    const multiEvent = mockQueueMultiEvents([message, message]);
+
+    // Act
+    const result = await handler(multiEvent, context);
+
+    // Assert
+    expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'mockMessageId_0' }] });
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
+  });
+
+  it('should treat an already applied event as a success and export it again', async () => {
+    // Arrange
+    serviceMocks.notificationEventServiceMock.applyEvent.mockResolvedValueOnce(false);
+
+    // Act
+    const result = await handler(event, context);
+
+    // Assert
+    expect(result).toEqual({ batchItemFailures: [] });
     expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledTimes(1);
     expect(serviceMocks.analyticsLogServiceMock.logAnalytics).toHaveBeenCalledWith(message);
   });
 
-  it('should increment campaign if a campaignID is provided in the analytics', async () => {
+  it('should log, emit a metric and report a batch item failure when the cloudwatch export fails', async () => {
     // Arrange
-    const withCampaign = { ...message, CampaignID: 'CAMP01' };
-    const campaignEvent = mockQueueEvent(withCampaign);
+    serviceMocks.analyticsLogServiceMock.logAnalytics.mockRejectedValueOnce(new Error('PutLogEvents failed'));
+    const multiEvent = mockQueueMultiEvents([message, message]);
 
     // Act
-    await handler(campaignEvent, context);
+    const result = await handler(multiEvent, context);
 
     // Assert
-    expect(serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns).toHaveBeenCalledWith(
-      withCampaign.CampaignID,
-      withCampaign.OrganisationID,
-      withCampaign.DepartmentID,
-      withCampaign.Event
+    expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'mockMessageId_0' }] });
+    expect(observabilityMocks.logger.error).toHaveBeenCalledWith(
+      'Failed to export analytics event to log group',
+      expect.objectContaining({ NotificationID: message.NotificationID, EventID: message.EventID })
     );
+    expect(observabilityMocks.metrics.addMetric).toHaveBeenCalledWith(
+      MetricsLabels.ANALYTICS_LOG_EXPORT_FAILED,
+      MetricUnit.Count,
+      1
+    );
+  });
+
+  it('should not write the notification status to the cache', async () => {
+    // Act
+    await handler(event, context);
+
+    // Assert
+    expect(serviceMocks.cacheServiceMock.store).not.toHaveBeenCalled();
   });
 
   it('should process all valid analytics records and reject any that are invalid', async () => {
@@ -144,35 +181,7 @@ describe('Analytics QueueHandler', async () => {
         },
       ],
     });
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledTimes(1);
-  });
-
-  it('should use organisationID as cache key when departmentID is missing', async () => {
-    // Arrange
-    const noDeptMessage = { ...message, DepartmentID: undefined };
-    const noDeptEvent = mockQueueEvent(noDeptMessage);
-
-    // Act
-    await handler(noDeptEvent, context);
-
-    // Assert
-    expect(serviceMocks.cacheServiceMock.store).toHaveBeenCalledWith(
-      `/${message.OrganisationID}/${message.NotificationID}/Status`,
-      message.Event
-    );
-  });
-
-  it('should not increment campaigns if no campaignID is provided in the analytics', async () => {
-    // Arrange
-    const noCampaignMessage = { ...message, CampaignID: undefined };
-    const noCampaignEvent = mockQueueEvent(noCampaignMessage);
-
-    // Act
-    await handler(noCampaignEvent, context);
-
-    // Assert
-    expect(serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationEventServiceMock.applyEvent).toHaveBeenCalledTimes(1);
   });
 
   it('should throw an error for invalid records', async () => {
@@ -184,7 +193,7 @@ describe('Analytics QueueHandler', async () => {
 
     // Assert
     await expect(result).rejects.toThrow(FullBatchFailureError);
-    expect(serviceMocks.notificationsDynamoRepositoryMock.addEvent).not.toHaveBeenCalled();
-    expect(serviceMocks.cacheServiceMock.store).not.toHaveBeenCalled();
+    expect(serviceMocks.notificationEventServiceMock.applyEvent).not.toHaveBeenCalled();
+    expect(serviceMocks.analyticsLogServiceMock.logAnalytics).not.toHaveBeenCalled();
   });
 });

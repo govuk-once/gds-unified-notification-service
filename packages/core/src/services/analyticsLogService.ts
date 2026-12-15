@@ -5,7 +5,6 @@ import {
   PutLogEventsCommand,
   PutLogEventsCommandInput,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { InvalidCharacterError } from '@common/models';
 import { CacheService } from '@common/services/cacheService';
 import { ConfigurationService } from '@common/services/configurationService';
 import { ObservabilityService } from '@common/services/observabilityService';
@@ -113,18 +112,17 @@ export class AnalyticsLogService {
       EventStatus: analytics.Event,
     };
 
-    for (const [key, value] of Object.entries(analyticsLog)) {
-      if (value && ((value as string).includes(`,`) || (value as string).includes(`"`))) {
-        const errorMsg = `Analytics contains invalid char , or " for csv format.`;
-        this.observability.logger.warn(errorMsg, { field: key, analyticsLog });
-        throw new InvalidCharacterError([errorMsg]);
-      }
-    }
+    // AnalyticsLog is an interface, so Object.values cannot infer that every value is an optional string
+    const values = Object.values(analyticsLog) as (string | undefined)[];
+    return ['', ...values.map((value) => this.escapeCsvValue(value))].join(',');
+  }
 
-    return [
-      '',
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      ...Object.values(analyticsLog),
-    ].join(',');
+  // Quotes a value containing a separator, quote or line break and doubles any quotes in it (RFC 4180), so the value
+  // cannot break the row. Other values are written as they are
+  private escapeCsvValue(value?: string): string {
+    if (value === undefined) {
+      return '';
+    }
+    return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
   }
 }

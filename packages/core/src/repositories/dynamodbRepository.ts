@@ -1,4 +1,3 @@
-import { MetricUnit } from '@aws-lambda-powertools/metrics';
 import {
   AttributeValue,
   BatchWriteItemCommandInput,
@@ -9,6 +8,7 @@ import {
   QueryCommandInput,
   ReturnConsumedCapacity,
   ScanCommandInput,
+  Update,
   UpdateItemCommandInput,
 } from '@aws-sdk/client-dynamodb';
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb';
@@ -18,7 +18,8 @@ import {
   ServiceMisconfigurationError,
 } from '@common/models/Errors/InternalServerError';
 import { IDynamoAttributes } from '@common/repositories/interfaces/IDynamoKeys';
-import { ConfigurationService, MetricsLabels, ObservabilityService } from '@common/services';
+import { observeConsumedCapacity } from '@common/repositories/observeConsumedCapacity';
+import { ConfigurationService, ObservabilityService } from '@common/services';
 import { zodErrorFormatter } from '@common/utils';
 import { chunkArray } from '@common/utils/chunkArray';
 import { mapWithConcurrency } from '@common/utils/mapWithConcurrency';
@@ -49,32 +50,7 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
   public async observeCapacity<
     ObservableDynamoDBPromise extends { ConsumedCapacity?: ConsumedCapacity | ConsumedCapacity[] },
   >(label: string, promise: Promise<ObservableDynamoDBPromise>): Promise<ObservableDynamoDBPromise> {
-    const result = await promise;
-    if (result.ConsumedCapacity) {
-      for (const consumedCapacity of Array.isArray(result.ConsumedCapacity)
-        ? result.ConsumedCapacity
-        : [result.ConsumedCapacity]) {
-        const cu = consumedCapacity.CapacityUnits ?? 0;
-        const rcu = consumedCapacity.ReadCapacityUnits ?? 0;
-        const wcu = consumedCapacity.WriteCapacityUnits ?? 0;
-        const gsi = consumedCapacity.GlobalSecondaryIndexes ?? {};
-        const lsi = consumedCapacity.LocalSecondaryIndexes ?? {};
-        const table = consumedCapacity.TableName ?? {};
-
-        this.observability.metrics.addMetric(
-          MetricsLabels.DYNAMODB_CONSUMED_READ_CAPACITY_UNITS,
-          MetricUnit.Count,
-          rcu
-        );
-        this.observability.metrics.addMetric(
-          MetricsLabels.DYNAMODB_CONSUMED_WRITE_CAPACITY_UNITS,
-          MetricUnit.Count,
-          wcu
-        );
-        this.observability.logger.info('Dynamodb Usage', { label, table, cu, rcu, wcu, gsi, lsi });
-      }
-    }
-    return result;
+    return observeConsumedCapacity(this.observability, label, promise);
   }
 
   public async createRecord(record: z.infer<RecordSchema>): Promise<void> {
@@ -508,34 +484,8 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
     this.observability.logger.info('Incrementing record in table', { tableName: this.tableAttributes.name });
 
     try {
-      const keyValue = record[this.tableAttributes.hashKey as keyof z.infer<RecordSchema>];
-      if (!keyValue) {
-        this.observability.logger.error('No key value was found in table', {
-          tableName: this.tableAttributes.name,
-          key: this.tableAttributes.hashKey,
-        });
-        throw new ServiceMisconfigurationError([
-          `No key value was found in table: ${this.tableAttributes.name}, with key ${this.tableAttributes.hashKey}`,
-        ]);
-      }
-
-      // Will increment the item if the key exists, or create an item with value 1 if not
-      const updateExpression = `set #counter = if_not_exists(#counter, :start_value) + :incr`;
-
-      const expressionAttributeNames = { '#counter': counter };
-      const expressionAttributeValues = {
-        ':incr': { N: '1' },
-        ':start_value': { N: '0' },
-      };
-
       const params: UpdateItemCommandInput = {
-        TableName: this.tableAttributes.name,
-        Key: marshall({
-          [this.tableAttributes.hashKey]: keyValue,
-        }),
-        ExpressionAttributeNames: expressionAttributeNames,
-        ExpressionAttributeValues: expressionAttributeValues,
-        UpdateExpression: updateExpression,
+        ...this.buildIncrementUpdate(record, counter),
         ReturnConsumedCapacity: ReturnConsumedCapacity.TOTAL,
       };
 
@@ -550,6 +500,37 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
       });
       throw error;
     }
+  }
+
+  /**
+   * Builds the update that increments a counter on a record, creating the record with the counter at 1 if it does not
+   * exist. Sent on its own by incrementRecord, or as one item of a transaction.
+   */
+  public buildIncrementUpdate(record: z.infer<RecordSchema>, counter: string): Update {
+    const keyValue = record[this.tableAttributes.hashKey as keyof z.infer<RecordSchema>];
+    if (!keyValue) {
+      this.observability.logger.error('No key value was found in table', {
+        tableName: this.tableAttributes.name,
+        key: this.tableAttributes.hashKey,
+      });
+      throw new ServiceMisconfigurationError([
+        `No key value was found in table: ${this.tableAttributes.name}, with key ${this.tableAttributes.hashKey}`,
+      ]);
+    }
+
+    // Will increment the item if the key exists, or create an item with value 1 if not
+    return {
+      TableName: this.tableAttributes.name,
+      Key: marshall({
+        [this.tableAttributes.hashKey]: keyValue,
+      }),
+      ExpressionAttributeNames: { '#counter': counter },
+      ExpressionAttributeValues: {
+        ':incr': { N: '1' },
+        ':start_value': { N: '0' },
+      },
+      UpdateExpression: `set #counter = if_not_exists(#counter, :start_value) + :incr`,
+    };
   }
 
   // Generates expiration field that can be injected as partial into create/update calls

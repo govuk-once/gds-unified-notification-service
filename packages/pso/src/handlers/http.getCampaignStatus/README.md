@@ -22,7 +22,7 @@ Returns aggregate processing/usage counters for a campaign (how many notificatio
 ### Infrastructure
 
 - **DynamoDB** - `CampaignsDynamoRepository` (the Campaigns table), read-only by ID. The lookup key is a composite ID built from `OrganisationID` (resolved by `MtlsCertificateRevocationAuthorizer`), `departmentID` (query param), and `campaignID` (path param) via `CampaignsDynamoRepository.buildCompositeID`.
-- Counters are written into this table by `sqs.analytics` (`CampaignsDynamoRepository.incrementCampaigns`) - this handler only reads them.
+- Counters are written into this table by `sqs.analytics` (in the same transaction as the event, via `CampaignsDynamoRepository.buildIncrementCampaignUpdate`) - this handler only reads them.
 
 ### Logic
 

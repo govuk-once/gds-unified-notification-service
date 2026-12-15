@@ -20,6 +20,9 @@ export const OperationalAlarmThreshold = {
   PROCESSING_DURATION_P95_MS: 3000,
   DISPATCH_DURATION_P95_MS: 5000,
   VALIDATION_DURATION_P95_MS: 2000,
+  // A failing record is retried for ~90 seconds (3 receives, 30 second visibility timeout) before reaching the DLQ, so
+  // failures over 3 consecutive minutes mean retries are not recovering
+  ANALYTICS_LOG_EXPORT_FAILURE_MINUTES: 3,
 } as const;
 
 interface QueueTarget {
@@ -247,6 +250,18 @@ export class UNSOperationalAlarmsConstruct extends UNSAlarmsConstruct {
         datapointsToAlarm: 1,
       });
     }
+
+    // Analytics log export failed alarm. Failed exports are retried, so only sustained failures are alarmed on
+    this.addAlarm({
+      id: constructNamingHelper('analyticsLogExportFailuresAlarm', group),
+      name: namingHelper(alarmPriority.MEDIUM, group, 'AnalyticsLogExportFailed'),
+      description: `Exporting analytics events to the analytics export log group failed for ${OperationalAlarmThreshold.ANALYTICS_LOG_EXPORT_FAILURE_MINUTES} consecutive minutes.`,
+      metric: this.customMetric(MetricsLabels.ANALYTICS_LOG_EXPORT_FAILED, Stats.SUM, AlarmPeriod.ONE_MINUTE),
+      threshold: numericThreshold.ZERO_THRESHOLD,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+      evaluationPeriods: OperationalAlarmThreshold.ANALYTICS_LOG_EXPORT_FAILURE_MINUTES,
+      datapointsToAlarm: OperationalAlarmThreshold.ANALYTICS_LOG_EXPORT_FAILURE_MINUTES,
+    });
 
     for (const { name, queueName } of dlqs) {
       if (queueName == undefined || name == undefined) {

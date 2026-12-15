@@ -10,6 +10,7 @@ import { STSClient } from '@aws-sdk/client-sts';
 import { CircuitBreakerStateEnum } from '@common/models';
 import {
   CampaignsDynamoRepository,
+  DynamoTransactionService,
   GroupStoreDynamoRepository,
   MTLSRevocationDynamoRepository,
   NotificationsDynamoRepository,
@@ -26,6 +27,7 @@ import {
   ContentValidationService,
   DispatchQueueService,
   GroupProcessingQueueService,
+  NotificationEventService,
   NotificationService,
   ObservabilityService,
   ProcessingQueueService,
@@ -158,6 +160,11 @@ export const ServiceSpies = async (
     clientMocks.dynamoDBClientMock
   )) as Mocked<GroupStoreDynamoRepository>;
 
+  const dynamoTransactionServiceMock = new DynamoTransactionService(
+    observabilityMock,
+    clientMocks.dynamoDBClientMock
+  ) as Mocked<DynamoTransactionService>;
+
   // Services
   const cacheServiceMock = new CacheService(configurationServiceMock, observabilityMock) as Mocked<CacheService>;
   const analyticsServiceMock = new AnalyticsService(
@@ -198,6 +205,12 @@ export const ServiceSpies = async (
     cacheServiceMock,
     clientMocks.cloudWatchLogsClientMock
   )) as Mocked<AnalyticsLogService>;
+  const notificationEventServiceMock = new NotificationEventService(
+    observabilityMock,
+    notificationsDynamoRepositoryMock,
+    campaignsDynamoRepositoryMock,
+    dynamoTransactionServiceMock
+  ) as Mocked<NotificationEventService>;
   const validationServiceMock = new ValidationService(contentValidationServiceMock, {
     messageRetention: true,
     additionalIdempotencyCheck: false,
@@ -216,6 +229,7 @@ export const ServiceSpies = async (
     campaignsDynamoRepositoryMock,
     organisationsDynamoRepositoryMock,
     groupStoreDynamoRepositoryMock,
+    dynamoTransactionServiceMock,
     // Services
     smConfigurationServiceMock,
     configurationServiceMock,
@@ -227,6 +241,7 @@ export const ServiceSpies = async (
     processingServiceMock,
     analyticsExportServiceMock,
     analyticsLogServiceMock,
+    notificationEventServiceMock,
     validationServiceMock,
   };
 };
@@ -282,14 +297,16 @@ export const mockServicesExpectedBehaviour = (serviceMocks: Awaited<ReturnType<t
   serviceMocks.circuitBreakerServiceMock.getState = vi.fn().mockResolvedValue(CircuitBreakerStateEnum.CLOSED);
 
   // Repository functions
-  serviceMocks.campaignsDynamoRepositoryMock.incrementCampaigns = vi.fn().mockResolvedValue(undefined);
+  serviceMocks.campaignsDynamoRepositoryMock.buildIncrementCampaignUpdate = vi.fn().mockReturnValue({});
   serviceMocks.groupStoreDynamoRepositoryMock.getUsersGroups = vi.fn().mockResolvedValue([]);
   serviceMocks.groupStoreDynamoRepositoryMock.leaveGroups = vi.fn().mockResolvedValue([]);
   serviceMocks.groupStoreDynamoRepositoryMock.joinGroups = vi.fn().mockResolvedValue([]);
   serviceMocks.notificationsDynamoRepositoryMock.createRecord = vi.fn().mockResolvedValue(undefined);
   serviceMocks.notificationsDynamoRepositoryMock.updateRecord = vi.fn().mockResolvedValue(undefined);
   serviceMocks.notificationsDynamoRepositoryMock.createRecordBatch = vi.fn().mockResolvedValue(undefined);
-  serviceMocks.notificationsDynamoRepositoryMock.addEvent = vi.fn().mockResolvedValue(undefined);
+  serviceMocks.notificationsDynamoRepositoryMock.applyEvent = vi.fn().mockResolvedValue(true);
+  serviceMocks.dynamoTransactionServiceMock.transact = vi.fn().mockResolvedValue(undefined);
+  serviceMocks.notificationEventServiceMock.applyEvent = vi.fn().mockResolvedValue(true);
   serviceMocks.notificationsDynamoRepositoryMock.deleteRecord = vi.fn().mockResolvedValue(undefined);
 
   return { resetMockParameterStore, resetMockSecrets };

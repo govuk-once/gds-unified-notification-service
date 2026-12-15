@@ -11,6 +11,7 @@ export * from './contentValidationService';
 export * from './dispatchQueueService';
 export * from './groupProcessingQueueService';
 export * from './interfaces';
+export * from './notificationEventService';
 export * from './notificationService';
 export * from './observabilityService';
 export * from './processingQueueService';
