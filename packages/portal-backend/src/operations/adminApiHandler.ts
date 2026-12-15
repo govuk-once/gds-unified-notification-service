@@ -46,8 +46,7 @@ export abstract class AdminAPIHandler<
     return {
       before: async (request): Promise<void> => {
         // Get profile details from authorizer
-        const claims = (request.event.requestContext.authorizer as CognitoAuthorizerClaims)?.claims;
-        const userId = claims?.sub;
+        const userId = (request.event.requestContext.authorizer as CognitoAuthorizerClaims)?.claims?.sub;
         if (!userId) {
           throw new ForbiddenError(['User identity could not be determined from token']);
         }

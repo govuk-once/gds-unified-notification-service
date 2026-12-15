@@ -96,97 +96,152 @@ describe('AdminAPIHandler.permissionCheckMiddleware', () => {
 
   describe('authentication', () => {
     it('should throw ForbiddenError when userId is absent from token', async () => {
+      // Act / Assert
       await expect(invokeCheck(handler, undefined, null)).rejects.toThrow(ForbiddenError);
     });
 
     it('should throw ForbiddenError when user is not found in repository', async () => {
+      // Act / Assert
       await expect(invokeCheck(handler, 'user-sub-123', null)).rejects.toThrow(ForbiddenError);
     });
 
     it('should throw ForbiddenError when user is inactive', async () => {
+      // Arrange
       const user = makeUserRecord({ isActive: false, roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }] });
+
+      // Act / Assert
       await expect(invokeCheck(handler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
   });
 
   describe('context population', () => {
     it('should set userId, email, and roles on context after a successful check', async () => {
+      // Arrange
       const user = makeUserRecord({ email: 'admin@example.com', roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }] });
+
+      // Act
       const ctx = await invokeCheck(handler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
       expect(ctx.email).toBe('admin@example.com');
       expect(ctx.roles).toContainEqual({ roleName: 'SUPER_ADMIN', scope: '*' });
     });
 
     it('should inject a SELF role scoped to the userId', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }] });
+
+      // Act
       const ctx = await invokeCheck(handler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.roles).toContainEqual({ roleName: 'SELF', scope: 'user-sub-123' });
     });
   });
 
   describe('permission check', () => {
     it('should not throw when user has a matching role with global scope', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }] });
+
+      // Act
       const ctx = await invokeCheck(handler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
     });
 
     it('should throw ForbiddenError when user has a role without the required permission', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'ADMIN', scope: '*' }] });
+
+      // Act / Assert
       await expect(invokeCheck(handler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
 
     it('should throw ForbiddenError when user has no roles', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [] });
+
+      // Act / Assert
       await expect(invokeCheck(handler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
 
     it('should throw ForbiddenError when role scope does not match and is not global', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'ADMIN', scope: 'HMRC' }] });
+
+      // Act / Assert
       await expect(invokeCheck(scopedHandler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
 
     it('should not throw when role scope matches getScope()', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'ADMIN', scope: 'DVLA' }] });
+
+      // Act
       const ctx = await invokeCheck(scopedHandler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
     });
 
     it('should not throw for SUPER_ADMIN with * scope on a scoped handler', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }] });
+
+      // Act
       const ctx = await invokeCheck(scopedHandler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
     });
 
     it('should throw ForbiddenError for an unknown role name', async () => {
+      // Arrange
       const user = makeUserRecord({ roles: [{ roleName: 'UNKNOWN_ROLE', scope: '*' }] });
+
+      // Act / Assert
       await expect(invokeCheck(handler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
 
     it('should not throw when at least one of multiple roles satisfies the permission', async () => {
+      // Arrange
       const user = makeUserRecord({
         roles: [
           { roleName: 'ADMIN', scope: '*' },
           { roleName: 'SUPER_ADMIN', scope: '*' },
         ],
       });
+
+      // Act
       const ctx = await invokeCheck(handler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
     });
   });
 
   describe('SELF role', () => {
     it('should grant User.Profile access when getScope returns the own userId', async () => {
+      // Arrange
       const userHandler = new UserProfileHandler();
       const user = makeUserRecord({ roles: [] }); // no explicit roles — relies solely on injected SELF
+
+      // Act
       const ctx = await invokeCheck(userHandler, 'user-sub-123', user);
+
+      // Assert
       expect(ctx.userId).toBe('user-sub-123');
     });
 
     it('should deny access when SELF scope does not satisfy getScope() (different resource scope)', async () => {
       // ScopedHandler uses getScope='DVLA'; SELF scope=userId ≠ 'DVLA'
+      // Arrange
       const user = makeUserRecord({ roles: [] });
+
+      // Act / Assert
       await expect(invokeCheck(scopedHandler, 'user-sub-123', user)).rejects.toThrow(ForbiddenError);
     });
   });

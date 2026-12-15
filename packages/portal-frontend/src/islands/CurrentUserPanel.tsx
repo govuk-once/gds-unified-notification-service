@@ -70,8 +70,8 @@ export default function CurrentUserPanel() {
                 <span class="govuk-hint">No roles assigned</span>
               ) : (
                 <ul class="govuk-list">
-                  {user.roles.map((r, i) => (
-                    <li key={i}>
+                  {user.roles.map((r) => (
+                    <li key={`${r.roleName}:${r.scope}`}>
                       <strong class="govuk-tag govuk-tag--purple">{ROLE_LABELS[r.roleName] ?? r.roleName}</strong>
                       {r.scope !== '*' && <span class="govuk-hint govuk-!-margin-left-1">{r.scope}</span>}
                     </li>

@@ -58,7 +58,6 @@ export class UNSAdminPortalStack extends Stack {
       {
         cognitoUserPools: [userPool],
         authorizerName: config.utils.namingHelper('portal', 'cognito', 'authorizer'),
-        resultsCacheTtl: config.isPersistentEnv ? undefined : undefined,
       }
     );
 

@@ -32,23 +32,38 @@ describe('GetMe Handler', () => {
 
   describe('getScope', () => {
     it('should return the userId from context', () => {
+      // Arrange
       const context = makeContext({ userId: 'user-sub-123' });
-      expect(instance.getScope(makeEvent(), context)).toBe('user-sub-123');
+
+      // Act
+      const result = instance.getScope(makeEvent(), context);
+
+      // Assert
+      expect(result).toBe('user-sub-123');
     });
 
     it('should reflect whatever userId is in context', () => {
+      // Arrange
       const context = makeContext({ userId: 'different-user-456' });
-      expect(instance.getScope(makeEvent(), context)).toBe('different-user-456');
+
+      // Act
+      const result = instance.getScope(makeEvent(), context);
+
+      // Assert
+      expect(result).toBe('different-user-456');
     });
   });
 
   describe('implementation', () => {
     it('should return 200 with userId, email and roles from context', async () => {
+      // Arrange
       const roles = [{ roleName: 'SUPER_ADMIN', scope: '*' }];
       const context = makeContext({ userId: 'sub-abc', email: 'admin@example.com', roles });
 
+      // Act
       const result = await instance.implementation(makeEvent(), context);
 
+      // Assert
       expect(result).toEqual({
         statusCode: 200,
         body: {
@@ -63,22 +78,28 @@ describe('GetMe Handler', () => {
     });
 
     it('should return an empty roles array when the user has no role assignments', async () => {
+      // Arrange
       const context = makeContext({ roles: [] });
 
+      // Act
       const result = await instance.implementation(makeEvent(), context);
 
+      // Assert
       expect(result.body.Result.roles).toEqual([]);
     });
 
     it('should return all role assignments from context', async () => {
+      // Arrange
       const roles = [
         { roleName: 'ADMIN', scope: 'DVLA' },
         { roleName: 'READER', scope: 'HMRC' },
       ];
       const context = makeContext({ roles });
 
+      // Act
       const result = await instance.implementation(makeEvent(), context);
 
+      // Assert
       expect(result.body.Result.roles).toEqual(roles);
     });
   });
