@@ -12,13 +12,13 @@ export const devConsumers: () => GroupedConsumerCertificates = () => [
   }),
 
   // QA certificates
-  certificate({
-    commonName: 'uns-qa.2026-Q4',
+  ...rollingCertificate({
+    commonName: 'qa',
     organization: 'QA',
     organizationalUnit: 'qa',
-    startDate: new Date('2026-11-03T23:59:59Z'),
-    expirationDate: new Date('2026-12-13T23:59:59Z'),
-    revoked: false,
+    startDate: new Date('2026-09-13T23:59:59Z'),
+    frequencyInMonths: 3,
+    migrationPeriodInWeeks: 4,
   }),
 
   // DVLA certificates

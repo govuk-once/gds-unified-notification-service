@@ -31,6 +31,7 @@ export default class CustomWorld extends World {
   public joinedGroups: GroupEntry[] = [];
   public campaignID!: string;
   public notificationID!: string;
+  public skipDownstreamStatusChecks = false;
   public notificationIDs: string[] = [];
   public expectedStatusCode?: number;
   public assertions: ((body: unknown) => void | Promise<void>)[] = [];

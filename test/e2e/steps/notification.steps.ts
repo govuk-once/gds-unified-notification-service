@@ -111,11 +111,13 @@ When('I attempt to get the status of a notification', async function (this: Cust
   this.path = `/status/${this.notificationID}`;
   await this.sendRequest('GET');
 
+  // Production grade environments use the real UDP adapter so e2e test users don't exist there, causing processing to always fail.
   const expectedStatuses: NotificationProcessingStateEnum[] = [
     NotificationProcessingStateEnum.VALIDATED_API_CALL,
     NotificationProcessingStateEnum.PROCESSING,
-    NotificationProcessingStateEnum.PROCESSED,
-    NotificationProcessingStateEnum.DISPATCHING,
+    ...(this.skipDownstreamStatusChecks
+      ? []
+      : [NotificationProcessingStateEnum.PROCESSED, NotificationProcessingStateEnum.DISPATCHING]),
   ];
   this.assertions.push(async () => {
     await waitFor(
@@ -125,12 +127,14 @@ When('I attempt to get the status of a notification', async function (this: Cust
         const hasExpectedStatuses = expectedStatuses.every((status) =>
           events.some((event) => event.NotificationID === this.notificationID && event.Status === status)
         );
-        const hasDispatchStatus = events.some(
-          (event) =>
-            event.NotificationID === this.notificationID &&
-            (event.Status === NotificationProcessingStateEnum.DISPATCHED ||
-              event.Status === NotificationProcessingStateEnum.DISPATCHED_WITH_WARNINGS)
-        );
+        const hasDispatchStatus =
+          this.skipDownstreamStatusChecks ||
+          events.some(
+            (event) =>
+              event.NotificationID === this.notificationID &&
+              (event.Status === NotificationProcessingStateEnum.DISPATCHED ||
+                event.Status === NotificationProcessingStateEnum.DISPATCHED_WITH_WARNINGS)
+          );
         if (!hasExpectedStatuses || !hasDispatchStatus) {
           throw new Error(JSON.stringify(events, null, 2));
         }
