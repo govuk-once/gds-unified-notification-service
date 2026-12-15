@@ -213,16 +213,14 @@ export class UNSAPIGatewayGateway extends Construct {
     authorizer?: IAuthorizer
   ) {
     const fullPath = this.props.basePath ? `${this.props.basePath}${path}` : path;
+    const mtlsAuthorizationType = this.props.mtls ? AuthorizationType.CUSTOM : undefined;
+    const authorizationType = this.props.iam?.allowOnlyFromKnownSources ? AuthorizationType.IAM : mtlsAuthorizationType;
     const registeredEndpoints = this.restApi.root.resourceForPath(fullPath).addMethod(method, integration, {
       operationName: operationId,
       // Use custom authorizer if one is set
       authorizer: authorizer ?? this.props.authorizer,
       // Otherwise: Use IAM authorization if we are a private API gateway
-      authorizationType: this.props.iam?.allowOnlyFromKnownSources
-        ? AuthorizationType.IAM
-        : this.props.mtls
-          ? AuthorizationType.CUSTOM
-          : undefined,
+      authorizationType,
       // If usage plan defaults are in place - all endpoints require an API key
       apiKeyRequired: this.props.usagePlanDefaults !== undefined,
     });

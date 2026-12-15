@@ -17,7 +17,13 @@ export const Button = ({ children, variant = 'primary', href, type = 'submit', d
 
   if (href) {
     return (
-      <a href={href} role="button" draggable={false} class={className} data-module="govuk-button">
+      <a
+        href={href}
+        role="button" // NOSONAR - govuk-frontend requires role="button" on anchors for Space-key keyboard activation
+        draggable={false}
+        class={className}
+        data-module="govuk-button"
+      >
         {children}
       </a>
     );

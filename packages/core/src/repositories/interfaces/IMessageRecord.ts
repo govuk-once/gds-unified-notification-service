@@ -37,7 +37,7 @@ export const IMessageRecordSchema = z.object({
     z
       .string()
       .transform((val) => {
-        if (!isNaN(Date.parse(val))) {
+        if (!Number.isNaN(Date.parse(val))) {
           return DateInSeconds.toUnix(val);
         }
         return undefined;

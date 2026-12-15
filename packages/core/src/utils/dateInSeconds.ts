@@ -9,7 +9,7 @@ export default class DateInSeconds {
     if (typeof input === 'string') {
       const inputDate = new Date(input);
 
-      if (isNaN(inputDate.getTime())) {
+      if (Number.isNaN(inputDate.getTime())) {
         throw new ParsingFailedError(['Invalid datetime string', input]);
       }
 

@@ -67,7 +67,7 @@ const main = async () => {
 
   // Render each page to static HTML. A page file default-exports a Preact component with no props;
   // its initial render (useState's initial value, no useEffect) is what ships as the file on disk.
-  const pageFiles = globSync('src/pages/**/*.tsx', { cwd: HERE }).sort();
+  const pageFiles = globSync('src/pages/**/*.tsx', { cwd: HERE }).sort((a, b) => a.localeCompare(b));
   if (pageFiles.length === 0) {
     console.error('No page files found under src/pages/**/*.tsx');
     process.exit(1);
