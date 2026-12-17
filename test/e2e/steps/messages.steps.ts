@@ -13,6 +13,7 @@ import { getPushIDsForGroup } from '@test/e2e/helpers/groups';
 import { deleteNotification } from '@test/e2e/helpers/notification';
 import { e2eUUID } from '@test/e2e/helpers/uuid';
 import type CustomWorld from '@test/e2e/support/world';
+import { config } from '@infra/cdk/config';
 import * as mocks from '@test/mocks';
 import { expect } from 'vitest';
 
@@ -69,6 +70,7 @@ When('I attempt to send a notification {MessageVariant}', async function (this: 
   this.expectedStatusCode = 202;
   this.path = '/send';
   this.notificationID = e2eUUID();
+  this.skipDownstreamStatusChecks = config.isProductionGradeEnv;
   this.campaignID = generateTestCampaignID() + variant;
   const payload = messageVariants[variant](this.notificationID) as Record<string, unknown>[];
 

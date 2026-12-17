@@ -20,7 +20,7 @@
     "cdk:diff": "pnpm run cdk diff --all",
     "cdk:synth": "rm -rf packages/infrastructure/cdk/cdk.out && pnpm run cdk synth",
     "cdk:deploy": "pnpm run cdk:predeploy:ssm && pnpm run cdk deploy --all --require-approval never --import-existing-resources true && pnpm run cdk:postdeploy:ssm",
-    "cdk:ephemeral:cleanup:ssm": "cd packages/infrastructure/cdk && tsx cdk.ephemeral.cleanup.ssm.ts",
+    "cdk:ephemeral:cleanup": "tsx scripts/developer-sandbox-cleanup.ts",
     "cdk:postdeploy:ssm": "cd packages/infrastructure/cdk && tsx cdk.postdeploy.ssm.ts",
     "cdk:predeploy:ssm": "cd packages/infrastructure/cdk && tsx cdk.predeploy.ssm.ts",
     "frontend:build": "pnpm --filter @gds-uns/portal-frontend build",
