@@ -84,12 +84,13 @@ export class UNSCognitoConstruct extends Construct {
 
     const region = Stack.of(this).region;
     this.domainBaseUrl = `https://${cognitoDomain.ref}.auth.${region}.amazoncognito.com`;
+    const callbackUrl = `${props.portalBaseUrl}/callback`;
     this.signInUrl = [
       this.domainBaseUrl,
       `/login?client_id=${this.userPoolClient.ref}`,
       `&response_type=code`,
       `&scope=email+openid+profile`,
-      `&redirect_uri=${encodeURIComponent(`${props.portalBaseUrl}/callback`)}`,
+      `&redirect_uri=${encodeURIComponent(callbackUrl)}`,
     ].join('');
   }
 }
