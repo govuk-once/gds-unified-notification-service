@@ -58,7 +58,7 @@
     "@aws-sdk/client-sts": "^3.1188.0",
     "@cucumber/cucumber": "^13.3.0",
     "@eslint/js": "^10.0.1",
-    "@inquirer/prompts": "^8.8.1",
+    "@inquirer/prompts": "^9.0.0",
     "@semantic-release/exec": "^7.1.0",
     "@types/aws-lambda": "^8.10.164",
     "@types/http-errors": "^2.0.5",
