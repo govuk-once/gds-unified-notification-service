@@ -1,12 +1,12 @@
 import type { Context } from 'aws-lambda';
 
-export interface AdminUserRole {
+export interface RoleAssignment {
   roleName: string;
   scope: string;
 }
 
-export interface AdminContext extends Context {
+export interface PortalUserContext extends Context {
   userId: string;
   email: string;
-  roles: AdminUserRole[];
+  roles: RoleAssignment[];
 }

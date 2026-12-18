@@ -1,9 +1,9 @@
 import { iocGetConfigurationService, iocGetObservabilityService } from '@common';
 import { type ITypedRequestEvent, type ITypedRequestResponse } from '@common/middlewares';
 import { iocGetAdminPermissionsRepository } from '@portal-backend/ioc';
-import type { AdminContext } from '@portal-backend/models/AdminContext';
-import { Action, Resource, type Perm } from '@portal-backend/models/permissions';
-import { AdminAPIHandler } from '@portal-backend/operations/adminApiHandler';
+import type { PortalUserContext } from '@portal-backend/models/PortalUserContext';
+import { Action, Resource } from '@portal-backend/models/permissions';
+import { type AccessRequirement, AdminAPIHandler } from '@portal-backend/operations/adminApiHandler';
 import z from 'zod';
 
 const requestBodySchema = z.any();
@@ -26,15 +26,15 @@ export class GetMe extends AdminAPIHandler<typeof requestBodySchema, typeof getM
   public operationId = 'getCurrentUser';
   public requestBodySchema = requestBodySchema;
   public responseBodySchema = getMeResponseSchema;
-  public permission: Perm = [Resource.User, Action.Profile];
-
-  public override getScope(_event: ITypedRequestEvent<unknown>, context: AdminContext): string {
-    return context.userId;
-  }
+  public access: AccessRequirement = {
+    type: 'permission',
+    permission: [Resource.User, Action.Profile],
+    scope: { type: 'self' },
+  };
 
   public async implementation(
     _event: ITypedRequestEvent<z.infer<typeof requestBodySchema>>,
-    context: AdminContext
+    context: PortalUserContext
   ): Promise<ITypedRequestResponse<z.infer<typeof getMeResponseSchema>>> {
     this.observability.logger.info('GET /v1/me', { userId: context.userId, roles: context.roles });
 

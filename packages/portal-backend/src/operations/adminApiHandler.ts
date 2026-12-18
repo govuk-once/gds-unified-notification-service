@@ -3,7 +3,7 @@ import { ForbiddenError } from '@common/models/Errors/ForbiddenError';
 import { APIHandler } from '@common/operations/httpOperation';
 import { ConfigurationService, ObservabilityService } from '@common/services';
 import type { MiddlewareObj } from '@middy/core';
-import type { AdminContext } from '@portal-backend/models/AdminContext';
+import type { PortalUserContext } from '@portal-backend/models/PortalUserContext';
 import { type Perm, roleDefinitions } from '@portal-backend/models/permissions';
 import type { AdminPermissionsDynamoRepository } from '@portal-backend/repositories/adminPermissionsDynamoRepository';
 import type { ZodAny, ZodType } from 'zod';
@@ -18,12 +18,41 @@ export const adminAuthorizerSchema = z.object({
   }),
 });
 
+export type ScopeSource<Body = unknown> =
+  | { type: 'global' }
+  | { type: 'self' }
+  | { type: 'pathParameter'; name: string }
+  | { type: 'body'; select: (body: Body) => string }
+  | { type: 'custom'; select: (event: ITypedRequestEvent<Body>, context: PortalUserContext) => string };
+
+export type AccessRequirement<Body = unknown> =
+  { type: 'authenticated' } | { type: 'permission'; permission: Perm; scope: ScopeSource<Body> };
+
+function resolveScope(source: ScopeSource, event: ITypedRequestEvent<unknown>, context: PortalUserContext): string {
+  switch (source.type) {
+    case 'global':
+      return '*';
+    case 'self':
+      return context.userId;
+    case 'pathParameter': {
+      const params = (event as unknown as { pathParameters?: Record<string, string> | null }).pathParameters;
+      const value = params?.[source.name];
+      if (!value) throw new Error(`Path parameter '${source.name}' is missing from event`);
+      return value;
+    }
+    case 'body':
+      return source.select(event.body);
+    case 'custom':
+      return source.select(event, context);
+  }
+}
+
 export abstract class AdminAPIHandler<
   InputSchema extends ZodType = ZodAny,
   OutputSchema extends ZodType = ZodAny,
 > extends APIHandler<InputSchema, OutputSchema, typeof adminAuthorizerSchema> {
   public authorizerSchema = adminAuthorizerSchema;
-  public abstract permission: Perm;
+  public abstract access: AccessRequirement;
 
   constructor(
     protected config: ConfigurationService,
@@ -33,42 +62,34 @@ export abstract class AdminAPIHandler<
     super(observability);
   }
 
-  /**
-   * Returns the scope to match against role assignments.
-   * Default is '*' (global — only roles with scope '*' satisfy the check).
-   * Override to narrow scope, e.g. return event.pathParameters.organisationID.
-   */
-  public getScope(_event: ITypedRequestEvent<unknown>, _context: AdminContext): string {
-    return '*';
-  }
-
   private permissionCheckMiddleware(): MiddlewareObj<IRequestEvent, IRequestResponse, Error> {
     return {
       before: async (request): Promise<void> => {
-        // Get profile details from authorizer
         const userId = (request.event.requestContext.authorizer as CognitoAuthorizerClaims)?.claims?.sub;
         if (!userId) {
           throw new ForbiddenError(['User identity could not be determined from token']);
         }
 
-        // Fetch permissions
         const user = await (await this.adminPermissionsRepository).getUserWithRoles(userId);
         if (!user || !user.isActive) {
           throw new ForbiddenError(['Forbidden']);
         }
 
-        // Populate context before the permission check so getScope() overrides can read context fields
         const roles = [...user.roles, { roleName: 'SELF', scope: userId }];
-        (request.context as AdminContext).userId = userId;
-        (request.context as AdminContext).email = user.email;
-        (request.context as AdminContext).roles = roles;
+        (request.context as PortalUserContext).userId = userId;
+        (request.context as PortalUserContext).email = user.email;
+        (request.context as PortalUserContext).roles = roles;
 
-        // Perform permission check
-        const scope = this.getScope(request.event, request.context as AdminContext);
+        const access = this.access;
+        if (access.type === 'authenticated') {
+          return;
+        }
+
+        const scope = resolveScope(access.scope, request.event, request.context as PortalUserContext);
         const hasPermission = roles
           .filter((role) => role.scope === '*' || role.scope === scope)
           .flatMap((role) => roleDefinitions[role.roleName] ?? [])
-          .some(([resource, action]) => this.permission[0] === resource && this.permission[1] === action);
+          .some(([resource, action]) => access.permission[0] === resource && access.permission[1] === action);
 
         if (!hasPermission) {
           throw new ForbiddenError(['Insufficient permissions for this operation']);

@@ -1,9 +1,10 @@
 import { ITypedRequestEvent } from '@common/middlewares';
+import type { PortalUserContext } from '@portal-backend/models/PortalUserContext';
+import { Action, Resource } from '@portal-backend/models/permissions';
+import type { AdminPermissionsDynamoRepository } from '@portal-backend/repositories/adminPermissionsDynamoRepository';
 import { observabilitySpies } from '@test/mocks';
 import z from 'zod';
 import { GetMe } from './handler';
-import type { AdminContext } from '@portal-backend/models/AdminContext';
-import type { AdminPermissionsDynamoRepository } from '@portal-backend/repositories/adminPermissionsDynamoRepository';
 
 vi.mock('@aws-lambda-powertools/logger', { spy: true });
 vi.mock('@aws-lambda-powertools/metrics', { spy: true });
@@ -12,14 +13,14 @@ vi.mock('@aws-lambda-powertools/tracer', { spy: true });
 const mockRepo = {} as unknown as AdminPermissionsDynamoRepository;
 const mockConfigService = {} as never;
 
-const makeContext = (overrides: Partial<AdminContext> = {}): AdminContext =>
+const makeContext = (overrides: Partial<PortalUserContext> = {}): PortalUserContext =>
   ({
     awsRequestId: 'test-request-id',
     userId: 'user-sub-123',
     email: 'user@example.com',
     roles: [{ roleName: 'SUPER_ADMIN', scope: '*' }],
     ...overrides,
-  }) as unknown as AdminContext;
+  }) as PortalUserContext;
 
 const makeEvent = (): ITypedRequestEvent<z.infer<typeof z.any>> => ({}) as ITypedRequestEvent<z.infer<typeof z.any>>;
 
@@ -30,27 +31,14 @@ describe('GetMe Handler', () => {
     instance = new GetMe(mockConfigService, observabilitySpies(), Promise.resolve(mockRepo));
   });
 
-  describe('getScope', () => {
-    it('should return the userId from context', () => {
-      // Arrange
-      const context = makeContext({ userId: 'user-sub-123' });
-
-      // Act
-      const result = instance.getScope(makeEvent(), context);
-
+  describe('access declaration', () => {
+    it('should require User.Profile permission with self scope', () => {
       // Assert
-      expect(result).toBe('user-sub-123');
-    });
-
-    it('should reflect whatever userId is in context', () => {
-      // Arrange
-      const context = makeContext({ userId: 'different-user-456' });
-
-      // Act
-      const result = instance.getScope(makeEvent(), context);
-
-      // Assert
-      expect(result).toBe('different-user-456');
+      expect(instance.access).toEqual({
+        type: 'permission',
+        permission: [Resource.User, Action.Profile],
+        scope: { type: 'self' },
+      });
     });
   });
 
