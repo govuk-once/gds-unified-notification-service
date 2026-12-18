@@ -24,6 +24,11 @@ export default class CustomWorld extends World {
   public flexAPIWithoutAPIKey!: FetchSigV4Service;
   public flexAPIUsingInsecureProtocol!: FetchService;
 
+  public portalAPI!: FetchService;
+  public portalAPIWithoutToken!: FetchService;
+  public portalAPIAsNoroles!: FetchService;
+  public portalAPIAsInactive!: FetchService;
+
   public api!: FetchSigV4Service | FetchService;
 
   public pushID!: string;
@@ -44,6 +49,20 @@ export default class CustomWorld extends World {
 
   constructor(options: any) {
     super(options);
+  }
+
+  public applyPortalConfig(portalDomain: string, tokens: { superAdmin: string; noroles: string; inactive: string }) {
+    const makeClient = (idToken?: string) =>
+      new FetchService({
+        baseUrl: `https://${portalDomain}`,
+        defaultHeaders: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+        defaultTimeout: 60000,
+      });
+
+    this.portalAPI = makeClient(tokens.superAdmin);
+    this.portalAPIWithoutToken = makeClient();
+    this.portalAPIAsNoroles = makeClient(tokens.noroles);
+    this.portalAPIAsInactive = makeClient(tokens.inactive);
   }
 
   public applyDispatchConfig(httpsAgent: Agent, apiKey: ApiKeys, domains: Domains) {

@@ -137,3 +137,25 @@ export async function fetchMtlsCertificates(): Promise<MtlsCertificates> {
 
   throw new Error('mTLS certificates were not returned from Secrets Manager.');
 }
+
+export interface PortalUserCredentials {
+  email: string;
+  password: string;
+  totpSecret: string;
+}
+
+export interface PortalTestCredentials {
+  superAdmin: PortalUserCredentials;
+  noroles: PortalUserCredentials;
+  inactive: PortalUserCredentials;
+}
+
+export async function fetchPortalTestCredentials(): Promise<PortalTestCredentials> {
+  const smClient = new SecretsManagerClient({ region: config.region });
+  // Ephemeral (PR) environments share dev's pre-provisioned test users rather than maintaining their own
+  const secretPrefix = config.isEphemeral ? `${config.project}-dev` : config.prefix;
+  const secretId = `${secretPrefix}/e2e/portal/test-users`;
+  const { SecretString } = await smClient.send(new GetSecretValueCommand({ SecretId: secretId }));
+  if (!SecretString) throw new Error(`Portal test credentials not found at ${secretId}`);
+  return JSON.parse(SecretString) as PortalTestCredentials;
+}

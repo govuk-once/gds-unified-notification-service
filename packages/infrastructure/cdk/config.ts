@@ -207,6 +207,24 @@ export const config = {
       revocationTable: await fromSSM(`/shared/mtls/revocation/tableArn`, ''),
       revocationAttributes: await fromSSMJSON<Record<string, string>>(`/shared/mtls/revocation/attributes`, {}),
       kms: (await fromSSM(`/shared/mtls/kmsArn`, '')) as string,
+
+      // Admin portal — null until dev has deployed and exported shared resources
+      portal: await fromSSMJSON<{
+        userPoolId: string;
+        userPoolClientId: string;
+        cognitoDomain: string;
+        cognitoSignInUrl: string;
+        kmsArn: string;
+        adminUsersTableArn: string;
+        adminUsersTableAttributes: { name: string; hashKey: string; rangeKey: string | null; attributes: string[] };
+        adminRoleAssignmentsTableArn: string;
+        adminRoleAssignmentsTableAttributes: {
+          name: string;
+          hashKey: string;
+          rangeKey: string | null;
+          attributes: string[];
+        };
+      } | null>('/shared/portal', null),
     },
   },
 

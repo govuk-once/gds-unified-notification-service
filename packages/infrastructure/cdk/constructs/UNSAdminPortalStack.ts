@@ -17,8 +17,21 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { resolve } from 'node:path';
 
+type SharedPortal = NonNullable<EnvVars['sandbox']['shared']['portal']>;
+type TableIam = { arn: string; read: boolean; scan: boolean; write: boolean };
+
 export class UNSAdminPortalStack extends Stack {
   public readonly cloudFront: UNSCloudFrontConstruct;
+
+  private cognitoAuthorizer!: CognitoUserPoolsAuthorizer;
+  private cognitoUserPoolId!: string;
+  private cognitoUserPoolClientId!: string;
+  private cognitoDomain!: string;
+  private cognitoSignInUrl!: string;
+  private adminTableIam!: { adminUsers: TableIam; adminRoleAssignments: TableIam };
+  private adminUsersTableAttributes!: UNSDynamoDb['attributes'];
+  private adminRoleAssignmentsTableAttributes!: UNSDynamoDb['attributes'];
+  private extraKmsArns: string[] = [];
 
   constructor(
     scope: Construct,
@@ -29,6 +42,7 @@ export class UNSAdminPortalStack extends Stack {
   ) {
     super(scope, id, props);
 
+    // KMS key is always created: used to encrypt this env's Lambda functions, secrets, etc.
     const kms = new UNSKMSConstruct(this, config, {
       name: ['kms', 'portal'],
       policies: {
@@ -40,52 +54,71 @@ export class UNSAdminPortalStack extends Stack {
 
     const portalBaseUrl = `https://${config.isPersistentEnv ? 'portal' : config.utils.namingHelper('portal')}.${config.ssm.hostedZoneName}`;
 
-    const cognito = new UNSCognitoConstruct(this, config, {
-      portalBaseUrl,
-      cssPath: resolve(import.meta.dirname, '../assets/cognito-portal.css'),
-    });
+    //// =====================================================
+    // Cognito + DynamoDB: import from dev or create fresh
+    // Sandbox/ephemeral envs import dev's resources when available to avoid
+    // re-provisioning test users per deployment.
+    //// =====================================================
 
-    // Import the Cognito User Pool as an L2 construct for use with the authorizer
-    const userPool = UserPool.fromUserPoolId(
-      this,
-      config.utils.constructNamingHelper('portal', 'users', 'imported'),
-      cognito.userPool.ref
-    );
+    if (!config.isPersistentEnv && config.sandbox.shared.portal !== null) {
+      this.imports(config, config.sandbox.shared.portal);
+    } else {
+      const cognito = new UNSCognitoConstruct(this, config, {
+        portalBaseUrl,
+        cssPath: resolve(import.meta.dirname, '../assets/cognito-portal.css'),
+      });
 
-    const cognitoAuthorizer = new CognitoUserPoolsAuthorizer(
-      this,
-      config.utils.constructNamingHelper('portal', 'cognito', 'authorizer'),
-      {
-        cognitoUserPools: [userPool],
-        authorizerName: config.utils.namingHelper('portal', 'cognito', 'authorizer'),
-      }
-    );
+      const userPool = UserPool.fromUserPoolId(
+        this,
+        config.utils.constructNamingHelper('portal', 'users', 'imported'),
+        cognito.userPool.ref
+      );
+
+      this.cognitoAuthorizer = new CognitoUserPoolsAuthorizer(
+        this,
+        config.utils.constructNamingHelper('portal', 'cognito', 'authorizer'),
+        {
+          cognitoUserPools: [userPool],
+          authorizerName: config.utils.namingHelper('portal', 'cognito', 'authorizer'),
+        }
+      );
+
+      this.cognitoUserPoolId = cognito.userPool.ref;
+      this.cognitoUserPoolClientId = cognito.userPoolClient.ref;
+      this.cognitoDomain = cognito.domainBaseUrl;
+      this.cognitoSignInUrl = cognito.signInUrl;
+
+      const adminUsersTable = new UNSDynamoDb(this, config, {
+        name: ['portal', 'admin', 'users'],
+        partitionKey: 'userId',
+        pointInTimeRecovery: true,
+        resources: { kms },
+      });
+
+      const adminRoleAssignmentsTable = new UNSDynamoDb(this, config, {
+        name: ['portal', 'admin', 'role-assignments'],
+        partitionKey: 'userId',
+        sortKey: 'roleAssignmentId',
+        pointInTimeRecovery: true,
+        resources: { kms },
+      });
+
+      this.adminTableIam = {
+        adminUsers: adminUsersTable.permissions.readOnlyById,
+        adminRoleAssignments: adminRoleAssignmentsTable.permissions.readOnly,
+      };
+      this.adminUsersTableAttributes = adminUsersTable.attributes;
+      this.adminRoleAssignmentsTableAttributes = adminRoleAssignmentsTable.attributes;
+
+      this.exports(config, kms.keyArn);
+    }
 
     //// =====================================================
-    // DynamoDB Tables
+    // Lambda handlers (always env-specific)
     //// =====================================================
-    const adminUsersTable = new UNSDynamoDb(this, config, {
-      name: ['portal', 'admin', 'users'],
-      partitionKey: 'userId',
-      pointInTimeRecovery: true,
-      resources: { kms },
-    });
-
-    const adminRoleAssignmentsTable = new UNSDynamoDb(this, config, {
-      name: ['portal', 'admin', 'role-assignments'],
-      partitionKey: 'userId',
-      sortKey: 'roleAssignmentId',
-      pointInTimeRecovery: true,
-      resources: { kms },
-    });
 
     const serviceName = 'portal-backend';
     const baseHTTP = UNSLambdaConstruct.baseHTTPFactory(serviceName, resources.common.codeSigning);
-
-    const adminTableIam = {
-      adminUsers: adminUsersTable.permissions.readOnlyById,
-      adminRoleAssignments: adminRoleAssignmentsTable.permissions.readOnly,
-    };
 
     const getHealthcheck = new UNSLambdaConstruct(this, config, {
       ...baseHTTP(`getHealthcheck`),
@@ -93,7 +126,8 @@ export class UNSAdminPortalStack extends Stack {
       resources: { kms },
       iam: {
         ssmNamespaces: [config.namespace],
-        dynamodb: adminTableIam,
+        dynamodb: this.adminTableIam,
+        kms: this.extraKmsArns,
       },
     });
 
@@ -103,9 +137,14 @@ export class UNSAdminPortalStack extends Stack {
       resources: { kms },
       iam: {
         ssmNamespaces: [config.namespace],
-        dynamodb: adminTableIam,
+        dynamodb: this.adminTableIam,
+        kms: this.extraKmsArns,
       },
     });
+
+    //// =====================================================
+    // API Gateway, CloudFront, S3 (always env-specific)
+    //// =====================================================
 
     const originHeaderSecret = new Secret(this, 'portalOriginHeaderSecret', {
       secretName: `${config.prefix}/cloudfront/portal/origin-secret`,
@@ -121,7 +160,7 @@ export class UNSAdminPortalStack extends Stack {
       type: 'PUBLIC',
       name: [`portal`],
       description: `API Gateway for Admin Portal`,
-      authorizer: cognitoAuthorizer,
+      authorizer: this.cognitoAuthorizer,
       authorizationType: AuthorizationType.COGNITO,
       originHeaderSecret,
       resources: { kms },
@@ -153,14 +192,64 @@ export class UNSAdminPortalStack extends Stack {
     });
 
     SSMFromObject(this, config, {
-      [SSMParameters.Portal.Cognito.UserPoolId.Path]: cognito.userPool.ref,
-      [SSMParameters.Portal.Cognito.UserPoolClientId.Path]: cognito.userPoolClient.ref,
-      [SSMParameters.Portal.Cognito.Domain.Path]: cognito.domainBaseUrl,
-      [SSMParameters.Portal.Cognito.SignInUrl.Path]: cognito.signInUrl,
+      [SSMParameters.Portal.Cognito.UserPoolId.Path]: this.cognitoUserPoolId,
+      [SSMParameters.Portal.Cognito.UserPoolClientId.Path]: this.cognitoUserPoolClientId,
+      [SSMParameters.Portal.Cognito.Domain.Path]: this.cognitoDomain,
+      [SSMParameters.Portal.Cognito.SignInUrl.Path]: this.cognitoSignInUrl,
       [SSMParameters.Portal.Frontend.BucketName.Path]: frontendBucket.bucket.bucketName,
       [SSMParameters.Portal.CloudFront.DistributionId.Path]: this.cloudFront.distribution.distributionId,
-      [SSMParameters.Portal.Admin.UsersTable.Attributes.Path]: adminUsersTable.attributes,
-      [SSMParameters.Portal.Admin.RoleAssignmentsTable.Attributes.Path]: adminRoleAssignmentsTable.attributes,
+      [SSMParameters.Portal.Admin.UsersTable.Attributes.Path]: this.adminUsersTableAttributes,
+      [SSMParameters.Portal.Admin.RoleAssignmentsTable.Attributes.Path]: this.adminRoleAssignmentsTableAttributes,
     });
+  }
+
+  private imports(config: EnvVars, sharedPortal: SharedPortal) {
+    const importedUserPool = UserPool.fromUserPoolId(
+      this,
+      config.utils.constructNamingHelper('portal', 'users', 'imported'),
+      sharedPortal.userPoolId
+    );
+
+    this.cognitoAuthorizer = new CognitoUserPoolsAuthorizer(
+      this,
+      config.utils.constructNamingHelper('portal', 'cognito', 'authorizer'),
+      {
+        cognitoUserPools: [importedUserPool],
+        authorizerName: config.utils.namingHelper('portal', 'cognito', 'authorizer'),
+      }
+    );
+
+    this.cognitoUserPoolId = sharedPortal.userPoolId;
+    this.cognitoUserPoolClientId = sharedPortal.userPoolClientId;
+    this.cognitoDomain = sharedPortal.cognitoDomain;
+    this.cognitoSignInUrl = sharedPortal.cognitoSignInUrl;
+
+    this.adminTableIam = {
+      adminUsers: { arn: sharedPortal.adminUsersTableArn, read: true, scan: false, write: false },
+      adminRoleAssignments: { arn: sharedPortal.adminRoleAssignmentsTableArn, read: true, scan: true, write: false },
+    };
+    this.adminUsersTableAttributes = sharedPortal.adminUsersTableAttributes;
+    this.adminRoleAssignmentsTableAttributes = sharedPortal.adminRoleAssignmentsTableAttributes;
+
+    // Dev's DynamoDB tables are encrypted with dev's KMS key — grant Lambda decrypt access
+    this.extraKmsArns = [sharedPortal.kmsArn];
+  }
+
+  private exports(config: EnvVars, kmsArn: string) {
+    if (!config.exportResourcesForDevSandboxUse) return;
+
+    const portalConfig: typeof config.sandbox.shared.portal = {
+      userPoolId: this.cognitoUserPoolId,
+      userPoolClientId: this.cognitoUserPoolClientId,
+      cognitoDomain: this.cognitoDomain,
+      cognitoSignInUrl: this.cognitoSignInUrl,
+      kmsArn,
+      adminUsersTableArn: this.adminTableIam.adminUsers.arn,
+      adminUsersTableAttributes: this.adminUsersTableAttributes,
+      adminRoleAssignmentsTableArn: this.adminTableIam.adminRoleAssignments.arn,
+      adminRoleAssignmentsTableAttributes: this.adminRoleAssignmentsTableAttributes,
+    };
+
+    SSMFromObject(this, config, { 'shared/portal': portalConfig }, { omitNamespace: true });
   }
 }

@@ -98,6 +98,104 @@ Steps map Gherkin phrases to TypeScript functions using `Given`, `When`, and `Th
 - E2E runs in CI against every PR environment (from the GitHub runner) and after each `dev`/`staging` deploy (inside the VPC, in CodeBuild, which is needed to reach the private Flex API). Production runs only the unit test suite as part of deployment (`pnpm run test:unit`), to avoid shipping test data into production analytics. See [Deployment Guide: Reusable deploy workflow](../../docs/deployment.md#reusable-deploy-workflow).
 - `UNS_E2E_RUNNER=true` is set when the suite runs inside the CodeBuild runner, switching API resolution to the private API Gateway. Scenarios tagged `@CIOnly` are skipped when this flag and `GITHUB_ACTIONS` are both absent.
 
+### Portal backend E2E setup
+
+Portal backend tests (`@Portal`) authenticate against Cognito using three pre-provisioned test users. This setup is **one-off for `dev`** — ephemeral (PR) environments automatically share dev's Cognito user pool and test-user credentials, while each uses their own DynamoDB tables for state isolation across parallel PR runs.
+
+#### 1. Create the Cognito test users
+
+Run the following using AWS credentials for the **`dev` environment**. These three users are shared with all ephemeral PR environments via shared SSM exports — you do not need to repeat this per PR.
+
+```sh
+# Create user (suppresses the welcome email — no real address needed)
+aws cognito-idp admin-create-user \
+  --user-pool-id <userPoolId> \
+  --username e2e-portal-<role>@<hosted-zone> \
+  --message-action SUPPRESS
+
+# Set a permanent password (bypasses the FORCE_CHANGE_PASSWORD challenge)
+aws cognito-idp admin-set-user-password \
+  --user-pool-id <userPoolId> \
+  --username e2e-portal-<role>@<hosted-zone> \
+  --password '<password>' \
+  --permanent
+```
+
+The `userPoolId` is in SSM at `/<env>/portal/cognito/userPoolId`.
+
+#### 2. Enrol TOTP for each user
+
+MFA is mandatory on the user pool, so each test user needs a TOTP device enrolled. This requires a session from an `InitiateAuth` call.
+
+```sh
+# 1. Start auth to get a session token
+SESSION=$(aws cognito-idp initiate-auth \
+  --auth-flow USER_SRP_AUTH \
+  --client-id <clientId> \
+  --auth-parameters USERNAME=e2e-portal-<role>@<hosted-zone>,SRP_A=<srp_a> \
+  --query 'Session' --output text)
+
+# In practice, use the AWS SDK or amazon-cognito-identity-js to complete
+# the SRP handshake and get a session. Then:
+
+# 2. Associate a TOTP device — capture the SecretCode from the response
+aws cognito-idp associate-software-token --session "$SESSION"
+# → { "SecretCode": "BASE32SEED...", "Session": "..." }
+
+# 3. Verify the TOTP using the secret
+aws cognito-idp verify-software-token \
+  --session "$NEW_SESSION" \
+  --user-code "$(oathtool --totp -b BASE32SEED)"
+```
+
+The `SecretCode` from step 2 is the `totpSecret` to store in Secrets Manager.
+
+The `clientId` is in SSM at `/<env>/portal/cognito/userPoolClientId`.
+
+#### 3. Store credentials in Secrets Manager
+
+Create a secret at `uns-dev/e2e/portal/test-users` in the dev account. Ephemeral envs resolve to this same secret automatically:
+
+```json
+{
+  "superAdmin": {
+    "email": "e2e-portal-superadmin@<hosted-zone>",
+    "password": "<password>",
+    "totpSecret": "<BASE32_SEED>"
+  },
+  "noroles": {
+    "email": "e2e-portal-noroles@<hosted-zone>",
+    "password": "<password>",
+    "totpSecret": "<BASE32_SEED>"
+  },
+  "inactive": {
+    "email": "e2e-portal-inactive@<hosted-zone>",
+    "password": "<password>",
+    "totpSecret": "<BASE32_SEED>"
+  }
+}
+```
+
+#### 4. Seed the SUPER_ADMIN DynamoDB record
+
+The `superAdmin` user needs an initial DynamoDB record. The `noroles` and `inactive` users' DynamoDB state is managed by the test suite on each run.
+
+```sh
+pnpm run seed:super-admin --env <env> --email e2e-portal-superadmin@<hosted-zone>
+```
+
+#### Running portal tests
+
+```sh
+# Portal tests only
+env=dev pnpm run test:e2e --tags @Portal
+
+# Full suite
+env=dev pnpm run test:e2e
+```
+
+Ephemeral environments (CI per-PR runs) pick up dev's Cognito user pool automatically — no additional setup is needed. Each PR has its own DynamoDB tables, so parallel PR runs do not interfere with each other's test state.
+
 ### Gotchas
 
 - **Zscaler section is the canonical source** — the root [`README.md`](../../README.md) links to `test/e2e/README.md#zscaler-certificate-setup`. If you move or rename that section, update the inbound link.
