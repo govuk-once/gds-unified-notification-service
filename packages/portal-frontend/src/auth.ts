@@ -83,6 +83,10 @@ export async function requireAuth(): Promise<void> {
   window.location.href = `${__COGNITO_DOMAIN__}/oauth2/authorize?${params}`;
 }
 
+export function getIdToken(): string | null {
+  return getTokens()?.id_token ?? null;
+}
+
 export function signOut(): void {
   localStorage.removeItem(TOKENS_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);

@@ -87,6 +87,7 @@ powertools
 predeploy
 Predeployment
 presign
+prevalidate
 priya
 prot
 reauthnpm
@@ -120,6 +121,8 @@ tradeoffs
 treeify
 truststore
 unnamespaced
+unparseable
+upserted
 urlen
 urlencoded
 userpool

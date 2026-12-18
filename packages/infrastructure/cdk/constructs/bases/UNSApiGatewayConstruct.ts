@@ -63,6 +63,7 @@ export interface UNSAPIGatewayGatewayProps {
   readonly type: 'MTLS' | 'PRIVATE' | 'PUBLIC';
   readonly domain?: string;
   readonly authorizer?: IAuthorizer;
+  readonly authorizationType?: AuthorizationType;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
   readonly originHeaderSecret?: Secret;

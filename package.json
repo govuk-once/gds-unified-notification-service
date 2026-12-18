@@ -15,6 +15,7 @@
     "development:sandbox:plan": "pnpm run build && pnpm run cdk:diff",
     "development:sandbox:setup": "tsx scripts/developer-sandbox-setup.ts",
     "download:certificates": "tsx scripts/download-certificates.ts",
+    "seed:super-admin": "tsx scripts/seed-super-admin.ts",
     "cdk": "cd packages/infrastructure/cdk && cdk",
     "cdk:diff": "pnpm run cdk diff --all",
     "cdk:synth": "rm -rf packages/infrastructure/cdk/cdk.out && pnpm run cdk synth",
@@ -49,6 +50,8 @@
   },
   "devDependencies": {
     "@aws-sdk/client-api-gateway": "^3.1184.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1184.0",
+    "@aws-sdk/client-dynamodb": "^3.1184.0",
     "@aws-sdk/client-s3": "^3.1184.0",
     "@aws-sdk/client-sns": "^3.1184.0",
     "@aws-sdk/client-sqs": "^3.1184.0",

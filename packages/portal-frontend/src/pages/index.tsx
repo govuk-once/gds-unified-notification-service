@@ -1,3 +1,5 @@
+import { Island } from '../components/Island';
+import CurrentUserPanel from '../islands/CurrentUserPanel';
 import { Template } from '../layout/Template';
 
 const NAV = [
@@ -11,6 +13,9 @@ export default function OverviewPage() {
   return (
     <Template pageTitle="Overview" navigation={NAV}>
       <h1 class="govuk-heading-xl">Overview</h1>
+      <Island name="current-user-panel" props={{}}>
+        <CurrentUserPanel />
+      </Island>
     </Template>
   );
 }
