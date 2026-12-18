@@ -1,5 +1,9 @@
 import { InternalServerError } from '@common/models/Errors/InternalServerError';
-import { AttributeValue, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import {
+  AttributeValue,
+  ConditionalCheckFailedException,
+  TransactionConflictException,
+} from '@aws-sdk/client-dynamodb';
 import { marshall } from '@aws-sdk/util-dynamodb';
 import { NotFoundError, NotificationStateEnum, ParsingFailedError } from '@common/models';
 import { IDynamoAttributesSchema, IMessageRecord } from '@common/repositories/interfaces';
@@ -411,6 +415,68 @@ describe('NotificationsDynamoRepository', async () => {
           error: error.message,
         })
       );
+    });
+
+    describe('when the update conflicts with a transaction on the item', () => {
+      const conflict = () => new TransactionConflictException({ message: 'Transaction is ongoing', $metadata: {} });
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('should resend the update and resolve once it succeeds', async () => {
+        // Arrange
+        awsClientMocks.dynamoDBClientMock.updateItem = vi
+          .fn()
+          .mockRejectedValueOnce(conflict())
+          .mockResolvedValueOnce({});
+
+        // Act
+        const result = instance.updateRecord(messageRecord);
+        await vi.runAllTimersAsync();
+        await result;
+
+        // Assert
+        expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledTimes(2);
+        expect(observabilityMocks.logger.warn).toHaveBeenCalledWith(
+          'Retrying update that conflicted with a transaction on the item',
+          { tableName: 'mockNotificationsDynamoRepositoryName', attempt: 1 }
+        );
+        expect(observabilityMocks.logger.error).not.toHaveBeenCalled();
+      });
+
+      it('should log and throw when the update still conflicts after all attempts', async () => {
+        // Arrange
+        const error = conflict();
+        awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValue(error);
+
+        // Act
+        const outcome = instance.updateRecord(messageRecord).catch((caught: unknown) => caught);
+        await vi.runAllTimersAsync();
+
+        // Assert
+        expect(await outcome).toBe(error);
+        expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledTimes(3);
+        expect(observabilityMocks.logger.error).toHaveBeenCalledWith(
+          'Failure in updating record table',
+          expect.objectContaining({ tableName: 'mockNotificationsDynamoRepositoryName' })
+        );
+      });
+    });
+
+    it('should not resend the update when it fails for any other reason', async () => {
+      // Arrange
+      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValue(new Error('Connection Failure'));
+
+      // Act
+      const result = instance.updateRecord(messageRecord);
+
+      // Assert
+      await expect(result).rejects.toThrow('Connection Failure');
+      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledTimes(1);
     });
 
     it('should throw an error fields for the items does not match the record schema', async () => {

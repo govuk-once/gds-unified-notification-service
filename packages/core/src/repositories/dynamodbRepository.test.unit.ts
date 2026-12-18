@@ -26,12 +26,6 @@ describe('DynamodbRepository', async () => {
   let notificationsInstance: NotificationsDynamoRepository;
   let groupStoreInstance: GroupStoreDynamoRepository;
 
-  const updateResponse = {
-    ConsumedCapacity: {
-      ReadCapacityUnits: 1,
-      WriteCapacityUnits: 1,
-    },
-  };
   const messageRecord = mockIMessageRecord(mockIProcessedMessage());
 
   // Initialise mock services
@@ -55,52 +49,6 @@ describe('DynamodbRepository', async () => {
       observabilityMocks,
       awsClientMocks.dynamoDBClientMock
     );
-  });
-
-  describe('appendToList', () => {
-    const listKey = 'Events';
-    const item = [{ Event: 'SENT' }];
-    it('should update the record using list_append expression', async () => {
-      // Arrange
-      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockResolvedValueOnce(updateResponse);
-
-      // Act
-      await notificationsInstance.appendToList(messageRecord.NotificationID, listKey, item);
-
-      // Assert
-      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledExactlyOnceWith({
-        TableName: 'mockNotificationsDynamoRepositoryName',
-        Key: marshall({ NotificationID: messageRecord.NotificationID }),
-        UpdateExpression: 'SET #attr = list_append(#attr, :value)',
-        ExpressionAttributeNames: { '#attr': listKey },
-        ExpressionAttributeValues: marshall({ ':value': item }),
-      });
-    });
-
-    it('should log and throw an error if the request fails', async () => {
-      // Arrange
-      const error = new Error('Connection Failure');
-      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockRejectedValueOnce(error);
-
-      //Act
-      const result = notificationsInstance.appendToList(messageRecord.NotificationID, listKey, item);
-
-      // Assert
-      await expect(result).rejects.toThrow(error);
-      expect(observabilityMocks.logger.error).toHaveBeenCalledExactlyOnceWith('Failure in updating record table', {
-        tableName: 'mockNotificationsDynamoRepositoryName',
-        error: error.message,
-        params: {
-          TableName: 'mockNotificationsDynamoRepositoryName',
-          Key: marshall({ NotificationID: messageRecord.NotificationID }),
-          UpdateExpression: 'SET #attr = list_append(#attr, :value)',
-          ExpressionAttributeNames: { '#attr': listKey },
-          ExpressionAttributeValues: marshall({ ':value': item }),
-        },
-        listKey: listKey,
-        item: item,
-      });
-    });
   });
 
   describe('deleteRecord', () => {

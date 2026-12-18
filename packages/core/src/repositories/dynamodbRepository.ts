@@ -8,6 +8,7 @@ import {
   QueryCommandInput,
   ReturnConsumedCapacity,
   ScanCommandInput,
+  TransactionConflictException,
   Update,
   UpdateItemCommandInput,
 } from '@aws-sdk/client-dynamodb';
@@ -34,6 +35,14 @@ const MAX_BATCH_WRITE_ATTEMPTS = 3;
 const BATCH_WRITE_RETRY_BASE_DELAY_MS = 100;
 // Batch writes are independent, so a few are kept in flight at once. No new write is started after one fails
 const MAX_CONCURRENT_BATCH_WRITES = 5;
+// A plain update is rejected while a transaction is writing to the same item. The conflict only lasts as long as the
+// transaction, so the update is resent after a short backoff before giving up
+const MAX_CONFLICT_UPDATE_ATTEMPTS = 3;
+const CONFLICT_RETRY_BASE_DELAY_MS = 50;
+
+// Exponential backoff with full jitter
+const backoff = (attempt: number, baseDelayMs: number) =>
+  new Promise((resolve) => setTimeout(resolve, Math.random() * baseDelayMs * 2 ** (attempt - 1)));
 
 export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
   protected abstract recordSchema: RecordSchema;
@@ -176,9 +185,27 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
         attempt,
       });
       requestItems = { [this.tableAttributes.name]: unprocessedItems };
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.random() * BATCH_WRITE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
-      );
+      await backoff(attempt, BATCH_WRITE_RETRY_BASE_DELAY_MS);
+    }
+  }
+
+  /** Sends an UpdateItem request, resending it when it conflicts with a transaction on the same item. */
+  private async updateItemWithConflictRetry(label: string, params: UpdateItemCommandInput): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.observeCapacity(label, this.client.updateItem(params));
+        return;
+      } catch (error) {
+        if (!(error instanceof TransactionConflictException) || attempt >= MAX_CONFLICT_UPDATE_ATTEMPTS) {
+          throw error;
+        }
+
+        this.observability.logger.warn('Retrying update that conflicted with a transaction on the item', {
+          tableName: this.tableAttributes.name,
+          attempt,
+        });
+        await backoff(attempt, CONFLICT_RETRY_BASE_DELAY_MS);
+      }
     }
   }
 
@@ -229,7 +256,7 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
     };
 
     try {
-      await this.observeCapacity(this.updateRecord.name, this.client.updateItem(params));
+      await this.updateItemWithConflictRetry(this.updateRecord.name, params);
       this.observability.logger.info('Successfully updated record in table', {
         tableName: this.tableAttributes.name,
         params,
@@ -245,37 +272,6 @@ export abstract class DynamodbRepository<RecordSchema extends ZodObject> {
         recordFields,
       });
 
-      throw error;
-    }
-  }
-
-  public async appendToList<T>(keyValue: string, listKey: string, item: T) {
-    const params: UpdateItemCommandInput = {
-      TableName: this.tableAttributes.name,
-      Key: marshall({
-        [this.tableAttributes.hashKey]: keyValue,
-      }),
-      UpdateExpression: 'SET #attr = list_append(#attr, :value)',
-      ExpressionAttributeNames: { '#attr': listKey },
-      ExpressionAttributeValues: marshall({ ':value': item }),
-    };
-
-    try {
-      await this.observeCapacity(this.appendToList.name, this.client.updateItem(params));
-      this.observability.logger.info('Successfully updated record in table', {
-        tableName: this.tableAttributes.name,
-        params,
-        listKey,
-        item,
-      });
-    } catch (error) {
-      this.observability.logger.error('Failure in updating record table', {
-        tableName: this.tableAttributes.name,
-        error: this.observability.formatError(error),
-        params,
-        listKey,
-        item,
-      });
       throw error;
     }
   }
