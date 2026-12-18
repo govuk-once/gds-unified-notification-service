@@ -68,6 +68,7 @@ miscalibrated
 mtls
 mtlscertificaterevocationauthorizer
 noexs
+NOSONAR
 notif
 notificationcentre
 oneline
