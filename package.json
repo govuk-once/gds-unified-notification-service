@@ -95,7 +95,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@aws-crypto/sha256-js": "^5.2.0",
+    "@aws-crypto/sha256-js": "^6.0.0",
     "@aws-lambda-powertools/batch": "^2.37.0",
     "@aws-lambda-powertools/jmespath": "^2.37.0",
     "@aws-lambda-powertools/logger": "^2.37.0",
