@@ -1,4 +1,4 @@
-import { DynamoDB } from '@aws-sdk/client-dynamodb';
+import { DynamoDB, Update } from '@aws-sdk/client-dynamodb';
 import { NotificationStateEnum } from '@common/models/NotificationStateEnum';
 import { DynamodbRepository } from '@common/repositories/dynamodbRepository';
 import { IDynamoAttributes, IDynamoAttributesSchema } from '@common/repositories/interfaces';
@@ -31,15 +31,16 @@ export class CampaignsDynamoRepository extends DynamodbRepository<typeof ICampai
     return [organisationID, departmentID, campaignID].filter(Boolean).join('/');
   }
 
-  public async incrementCampaigns(
+  /** Builds the update that increments the campaign's counter for the event, for use as one item of a transaction. */
+  public buildIncrementCampaignUpdate(
     campaignID: string,
     organisationID: string | undefined,
     departmentID: string | undefined,
     event: NotificationStateEnum
-  ) {
+  ): Update {
     const record: ICampaignRecord = {
       CompositeID: CampaignsDynamoRepository.buildCompositeID(organisationID, departmentID, campaignID),
     };
-    return await this.incrementRecord(record, event);
+    return this.buildIncrementUpdate(record, event);
   }
 }

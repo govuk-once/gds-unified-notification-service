@@ -175,62 +175,38 @@ describe('campaignDynamoRepository', async () => {
     });
   });
 
-  describe('IncrementCampaignRecord', () => {
-    it('should increment record with an organisation/department/campaign composite key', async () => {
+  describe('BuildIncrementCampaignUpdate', () => {
+    it('should build an increment update with an organisation/department/campaign composite key', () => {
       // Arrange
-      const campaignID = 'CAMP01';
-      const organisationID = 'ORG01';
-      const departmentID = 'DEPT01';
       const event = NotificationStateEnum.VALIDATED;
 
-      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockResolvedValueOnce({
-        ConsumedCapacity: {
-          ReadCapacityUnits: 1,
-          WriteCapacityUnits: 1,
-        },
-      });
-
       // Act
-      await instance.incrementCampaigns(campaignID, organisationID, departmentID, event);
+      const result = instance.buildIncrementCampaignUpdate('CAMP01', 'ORG01', 'DEPT01', event);
 
       // Assert
-      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledTimes(1);
-      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledWith(
-        expect.objectContaining({
-          TableName: 'mockCampaignsDynamoRepositoryName',
-          Key: marshall({ CompositeID: 'ORG01/DEPT01/CAMP01' }),
-          ExpressionAttributeNames: { '#counter': event },
-          ExpressionAttributeValues: {
-            ':incr': { N: '1' },
-            ':start_value': { N: '0' },
-          },
-          UpdateExpression: `set #counter = if_not_exists(#counter, :start_value) + :incr`,
-        })
-      );
+      expect(result).toEqual({
+        TableName: 'mockCampaignsDynamoRepositoryName',
+        Key: marshall({ CompositeID: 'ORG01/DEPT01/CAMP01' }),
+        ExpressionAttributeNames: { '#counter': event },
+        ExpressionAttributeValues: {
+          ':incr': { N: '1' },
+          ':start_value': { N: '0' },
+        },
+        UpdateExpression: `set #counter = if_not_exists(#counter, :start_value) + :incr`,
+      });
     });
 
-    it('should increment record with an organisation/campaign composite key when department is absent', async () => {
-      // Arrange
-      const campaignID = 'CAMP01';
-      const organisationID = 'ORG01';
-      const event = NotificationStateEnum.VALIDATED;
-
-      awsClientMocks.dynamoDBClientMock.updateItem = vi.fn().mockResolvedValueOnce({
-        ConsumedCapacity: {
-          ReadCapacityUnits: 1,
-          WriteCapacityUnits: 1,
-        },
-      });
-
+    it('should build an increment update with an organisation/campaign composite key when department is absent', () => {
       // Act
-      await instance.incrementCampaigns(campaignID, organisationID, undefined, event);
+      const result = instance.buildIncrementCampaignUpdate(
+        'CAMP01',
+        'ORG01',
+        undefined,
+        NotificationStateEnum.VALIDATED
+      );
 
       // Assert
-      expect(awsClientMocks.dynamoDBClientMock.updateItem).toHaveBeenCalledWith(
-        expect.objectContaining({
-          Key: marshall({ CompositeID: 'ORG01/CAMP01' }),
-        })
-      );
+      expect(result.Key).toEqual(marshall({ CompositeID: 'ORG01/CAMP01' }));
     });
   });
 });

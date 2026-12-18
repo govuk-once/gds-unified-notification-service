@@ -87,7 +87,7 @@ Every application error extends `BaseError` ([`packages/core/src/models/Errors`]
 
 | Base class | Status | Subclasses | Typically means |
 | --- | --- | --- | --- |
-| `BadRequestError` | 400 | `ContentValidationError`, `InvalidCharacterError`, `SerializationError`, `UnidentifiableRecordError` | Bad request body/query, disallowed content, a feature-flagged field sent while the flag is off, or an SQS record without `NotificationID`/`DepartmentID` |
+| `BadRequestError` | 400 | `ContentValidationError`, `SerializationError`, `UnidentifiableRecordError` | Bad request body/query, disallowed content, a feature-flagged field sent while the flag is off, or an SQS record without `NotificationID`/`DepartmentID` |
 | `UnauthorizedError` | 401 | | Authentication failure inside a handler. mTLS denials are authorizer `Deny` policies, so API Gateway returns 403 |
 | `NotFoundError` | 404 | `NoDispatchIdFound`, `NoLinkingIdFound` | Missing, expired, hidden or other-user notification (Flex); provider returned no dispatch/linking ID (adapters) |
 | `ExpectationFailedError` | 417 | | A handler's response failed its own Zod response schema. A code bug, not a client error |

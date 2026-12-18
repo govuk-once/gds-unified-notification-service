@@ -86,6 +86,7 @@ Metric namespace for custom metrics: `NOTIFICATIONS_UNS_<ENV>` (e.g. `NOTIFICATI
 | `DispatchRateLimitingEnforced` | P2 | `CIRCUIT_BREAKER_RATE_LIMITING_ENFORCED` ≥ 1, 2 of 2 one-minute periods | [Queue Backlog: Step 3](./runbooks/queue-backlog-and-dispatch-failures.md#step-3-circuit-breaker-and-rate-limiting) |
 | `{Validation,Processing,Dispatch,GroupProcessing}BatchItemFailures` | P3 | > 0, 2 of 2 one-minute periods | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |
 | `{Processing,GroupProcessing,Dispatch,Analytics}QueuePublishFailed` | P3 | > 0 in one minute | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |
+| `AnalyticsLogExportFailed` | P3 | `ANALYTICS_LOG_EXPORT_FAILED` > 0, 3 of 3 one-minute periods. Failed exports are retried for ~90 seconds before reaching the analytics DLQ, so a sustained failure means retries are not recovering | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |
 | `dlqMessageCountMedium-<queue>` | P3 | > 10 visible DLQ messages for 15 consecutive minutes | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |
 | `MessageCountHigh-<queue>` | P2 | > 1000 visible DLQ messages for 15 consecutive minutes | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |
 | `OldestMessageHigh-<queue>` | P2 | Oldest DLQ message older than 3 days | [Queue Backlog](./runbooks/queue-backlog-and-dispatch-failures.md) |

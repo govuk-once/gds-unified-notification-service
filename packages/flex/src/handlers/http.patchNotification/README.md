@@ -21,7 +21,7 @@ Updates a notification's read/unread/received status. The write itself is asynch
 ### Infrastructure
 
 - **DynamoDB** - `NotificationsDynamoRepository` (the Messages table), read-only by ID (ownership check only - no write happens in this lambda).
-- **SQS** - publishes to the `analytics` queue via `AnalyticsService`; the actual status write happens downstream in `sqs.analytics` (`NotificationsDynamoRepository.addEvent`).
+- **SQS** - publishes to the `analytics` queue via `AnalyticsService`; the actual status write happens downstream in `sqs.analytics` (`NotificationEventService.applyEvent`).
 - Accepted statuses: `READ`, `MARKED_AS_UNREAD`, `RECEIVED` (case-insensitive, uppercased before validation).
 
 ### Logic
@@ -42,5 +42,5 @@ sequenceDiagram
     PatchNotification->>AnalyticsQueue: publishEvent(notification, Status)
     PatchNotification-->>Client: 202 Accepted
     AnalyticsQueue->>Analytics: (async) status event delivered
-    Analytics->>DynamoDB: addEvent (actual status write)
+    Analytics->>DynamoDB: applyEvent (actual status write)
 ```
