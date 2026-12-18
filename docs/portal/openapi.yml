@@ -109,10 +109,11 @@ paths:
         to render (nav items, buttons, the organisation switcher's list) without duplicating the permission
         matrix client-side.
 
-        **Permission:** none beyond being signed in.
-        **Role access:** SuperAdmin, Admin and Reader — any signed-in user.
+        **Permission:** `User.Profile`
+        **Role access:** SuperAdmin, Admin and Reader — any signed-in user, any scope. The scope filter is
+        bypassed for this endpoint because a user is always allowed to read their own identity regardless of
+        which organisations their assignments are scoped to.
       operationId: getCurrentUser
-      x-status: proposed
       tags:
         - Session
       responses:

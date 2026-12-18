@@ -206,6 +206,15 @@ export class UNSFlexResource extends Construct {
       applyExposureTag(this.publicGateway.waf, 'Perimeter');
     }
 
+    const flexPrivateIam = config.isEphemeral
+      ? {
+          allowOnlyFromKnownSources: {
+            vpceIDs: [refs.vpc.interfaceEndpoints.Apigateway.vpcEndpointId],
+            vpceEndpoints: [refs.vpc.interfaceEndpoints.Apigateway],
+          },
+        }
+      : {};
+
     this.gateway = new UNSAPIGatewayGateway(this, config, {
       name: [`flex-private`],
       description: `API Gateway for flex (Private)`,
@@ -227,14 +236,7 @@ export class UNSFlexResource extends Construct {
                 vpceEndpoints: [refs.vpc.interfaceEndpoints.Apigateway],
               },
             }
-          : config.isEphemeral
-            ? {
-                allowOnlyFromKnownSources: {
-                  vpceIDs: [refs.vpc.interfaceEndpoints.Apigateway.vpcEndpointId],
-                  vpceEndpoints: [refs.vpc.interfaceEndpoints.Apigateway],
-                },
-              }
-            : {},
+          : flexPrivateIam,
       usagePlanDefaults: {
         quota: {
           limit: 100000,

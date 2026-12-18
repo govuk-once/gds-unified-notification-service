@@ -63,6 +63,7 @@ export interface UNSAPIGatewayGatewayProps {
   readonly type: 'MTLS' | 'PRIVATE' | 'PUBLIC';
   readonly domain?: string;
   readonly authorizer?: IAuthorizer;
+  readonly authorizationType?: AuthorizationType;
   readonly usagePlanDefaults?: UsageAllowance;
   readonly usagePlans?: Record<string, { allowance?: Partial<UsageAllowance> }>;
   readonly originHeaderSecret?: Secret;
@@ -213,16 +214,14 @@ export class UNSAPIGatewayGateway extends Construct {
     authorizer?: IAuthorizer
   ) {
     const fullPath = this.props.basePath ? `${this.props.basePath}${path}` : path;
+    const mtlsAuthorizationType = this.props.mtls ? AuthorizationType.CUSTOM : undefined;
+    const authorizationType = this.props.iam?.allowOnlyFromKnownSources ? AuthorizationType.IAM : mtlsAuthorizationType;
     const registeredEndpoints = this.restApi.root.resourceForPath(fullPath).addMethod(method, integration, {
       operationName: operationId,
       // Use custom authorizer if one is set
       authorizer: authorizer ?? this.props.authorizer,
       // Otherwise: Use IAM authorization if we are a private API gateway
-      authorizationType: this.props.iam?.allowOnlyFromKnownSources
-        ? AuthorizationType.IAM
-        : this.props.mtls
-          ? AuthorizationType.CUSTOM
-          : undefined,
+      authorizationType,
       // If usage plan defaults are in place - all endpoints require an API key
       apiKeyRequired: this.props.usagePlanDefaults !== undefined,
     });
@@ -430,7 +429,7 @@ export class UNSAPIGatewayGateway extends Construct {
       restApiName: namingHelper(`apigw`, ...props.name),
       description: props.description,
       cloudWatchRole: true,
-      cloudWatchRoleRemovalPolicy: RemovalPolicy.RETAIN,
+      cloudWatchRoleRemovalPolicy: config.removalPolicy,
 
       deployOptions: {
         tracingEnabled: true,
