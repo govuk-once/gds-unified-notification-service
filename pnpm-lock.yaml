@@ -355,8 +355,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
       aws-cdk:
-        specifier: ^2.1149.0
-        version: 2.1149.0
+        specifier: ^2.1151.0
+        version: 2.1151.0
       aws-cdk-lib:
         specifier: 2.272.0
         version: 2.272.0(constructs@10.8.1)
@@ -404,7 +404,7 @@ importers:
         version: 23.1.1
       once-platform-constructs:
         specifier: ^1.2.0
-        version: 1.2.0(aws-cdk-lib@2.272.0(constructs@10.8.1))(aws-cdk@2.1149.0)
+        version: 1.2.0(aws-cdk-lib@2.272.0(constructs@10.8.1))(aws-cdk@2.1151.0)
       prettier:
         specifier: 3.10.2
         version: 3.10.2
@@ -2250,9 +2250,9 @@ packages:
       - yaml
       - mime-types
 
-  aws-cdk@2.1149.0:
-    resolution: {integrity: sha512-Cj6iGj/lVCf8iSFNZeSjpTbh42yO1uINg9pSYcBJ3wfTwWRk0xQGu2YAi/iON+RWEWGJlJNT+TNewBx05Wd9Sw==}
-    engines: {node: '>= 18.0.0'}
+  aws-cdk@2.1151.0:
+    resolution: {integrity: sha512-4oR/AQfajnFs5x69z/u6qgsimrG9Wv5feqjCqnhIbdojRqJKnAJBW8lqFgV/+7BWfptKlZyByM/3f33Dgy0D0A==}
+    engines: {node: '>= 22.0.0'}
     hasBin: true
 
   aws-sdk-client-mock-vitest@8.0.0:
@@ -6376,7 +6376,7 @@ snapshots:
       '@aws-cdk/cloud-assembly-schema': 54.26.0
       constructs: 10.8.1
 
-  aws-cdk@2.1149.0: {}
+  aws-cdk@2.1151.0: {}
 
   aws-sdk-client-mock-vitest@8.0.0(@smithy/types@4.21.0)(aws-sdk-client-mock@4.1.0)(vitest@5.1.2):
     dependencies:
@@ -7692,9 +7692,9 @@ snapshots:
 
   obug@3.0.0: {}
 
-  once-platform-constructs@1.2.0(aws-cdk-lib@2.272.0(constructs@10.8.1))(aws-cdk@2.1149.0):
+  once-platform-constructs@1.2.0(aws-cdk-lib@2.272.0(constructs@10.8.1))(aws-cdk@2.1151.0):
     dependencies:
-      aws-cdk: 2.1149.0
+      aws-cdk: 2.1151.0
       aws-cdk-lib: 2.272.0(constructs@10.8.1)
       constructs: 10.8.1
       lodash: 4.18.1
