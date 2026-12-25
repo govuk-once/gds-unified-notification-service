@@ -128,7 +128,7 @@
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-x64-gnu": "^4.70.2"
+    "@rollup/rollup-linux-x64-gnu": "^5.0.1"
   },
   "packageManager": "pnpm@12.18.0"
 }
