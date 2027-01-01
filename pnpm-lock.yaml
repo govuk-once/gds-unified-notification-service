@@ -207,26 +207,26 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@aws-lambda-powertools/batch':
-        specifier: ^2.37.0
-        version: 2.37.0
+        specifier: ^2.38.0
+        version: 2.38.0
       '@aws-lambda-powertools/jmespath':
-        specifier: ^2.37.0
-        version: 2.37.0
+        specifier: ^2.38.0
+        version: 2.38.0
       '@aws-lambda-powertools/logger':
-        specifier: ^2.37.0
-        version: 2.37.0(@aws-lambda-powertools/jmespath@2.37.0)(@middy/core@7.9.2)
+        specifier: ^2.38.0
+        version: 2.38.0(@aws-lambda-powertools/jmespath@2.38.0)(@middy/core@7.9.2)
       '@aws-lambda-powertools/metrics':
-        specifier: ^2.37.0
-        version: 2.37.0(@middy/core@7.9.2)
+        specifier: ^2.38.0
+        version: 2.38.0(@middy/core@7.9.2)
       '@aws-lambda-powertools/parameters':
-        specifier: ^2.37.0
-        version: 2.37.0(@aws-sdk/client-dynamodb@3.1188.0)(@aws-sdk/client-secrets-manager@3.1188.0)(@aws-sdk/client-ssm@3.1188.0)(@aws-sdk/util-dynamodb@3.996.10(@aws-sdk/client-dynamodb@3.1188.0))(@middy/core@7.9.2)
+        specifier: ^2.38.0
+        version: 2.38.0(@aws-sdk/client-dynamodb@3.1188.0)(@aws-sdk/client-secrets-manager@3.1188.0)(@aws-sdk/client-ssm@3.1188.0)(@aws-sdk/util-dynamodb@3.996.10(@aws-sdk/client-dynamodb@3.1188.0))(@middy/core@7.9.2)
       '@aws-lambda-powertools/parser':
-        specifier: ^2.37.0
-        version: 2.37.0(@middy/core@7.9.2)(zod@4.6.7)
+        specifier: ^2.38.0
+        version: 2.38.0(@middy/core@7.9.2)(zod@4.6.7)
       '@aws-lambda-powertools/tracer':
-        specifier: ^2.37.0
-        version: 2.37.0(@middy/core@7.9.2)
+        specifier: ^2.38.0
+        version: 2.38.0(@middy/core@7.9.2)
       '@aws-sdk/client-cloudwatch-logs':
         specifier: ^3.1188.0
         version: 3.1188.0
@@ -506,19 +506,19 @@ packages:
   '@aws-crypto/util@6.0.0':
     resolution: {integrity: sha512-Ijz9wtCekV9jPJSbo89qQBmXWKO8ZqnV85R60ODaov1mNEnZFUwA24Ew7ZpA0jgdQTQ9jOnJJrVkNkc2EOJRHA==}
 
-  '@aws-lambda-powertools/batch@2.37.0':
-    resolution: {integrity: sha512-rOIbpSspYEN5EJPGvclw1gatFDL57uLzHdun3ipquXyhIJSaX/mgRiJzTv6eBBpfe0zklKD28A9XtUwnVJLQ5A==}
+  '@aws-lambda-powertools/batch@2.38.0':
+    resolution: {integrity: sha512-UUbMxOco0FYzFQW2Am7G6JkUCkKTVaxGw+IcI47mr3hJnN3+ibbROv3Cvf2/uc6a9SThu4HfH09NrLyXk4JDKA==}
 
-  '@aws-lambda-powertools/commons@2.37.0':
-    resolution: {integrity: sha512-YT+yg8u8EMU5szM0howYP7j3r/fIzDjuf8A8NWu8IK3rCHin+7q4A2b1vqkKQJRnQHFm6deSYVtf403eCIEFDg==}
+  '@aws-lambda-powertools/commons@2.38.0':
+    resolution: {integrity: sha512-3791xNU7NAafDoxuYtUDAcGt2U1LrFKOu7HrsRm3maEcigtE5ER96G6Iwp2yoWrP5JbZ4hKcOFpkAtcU/3ugqw==}
 
-  '@aws-lambda-powertools/jmespath@2.37.0':
-    resolution: {integrity: sha512-svqTeSLMt6qyWdTPPO/SMcZSx0j3o91vYQ3eHJLcHAthgSLZ5Ih1GgWcwNPPuiAzrQ0UxVNMAufVO4w2Nw/LJg==}
+  '@aws-lambda-powertools/jmespath@2.38.0':
+    resolution: {integrity: sha512-bRPQke4uYiuJmV4L5PRwe1u+ONTQvCKtNt+ddiVjtGqUKasme7Vs8bScnERsNPVxKlRU0wGV6bg1frUhetsiKQ==}
 
-  '@aws-lambda-powertools/logger@2.37.0':
-    resolution: {integrity: sha512-1Z+1AhvBlW5qIDcCwv4YjWXe/vRWge+ARxpawqgRdTbsyST4eClR8EridibjV/yC38VtsEMnZkZLuYkf8JD5/w==}
+  '@aws-lambda-powertools/logger@2.38.0':
+    resolution: {integrity: sha512-w8zt56XW1ZaldbHvP/gNW1cykAMVAXWPh4fbCjpe/9CA+BH7t5Ac5FCo+oO+HUiKQaGRFkCL+12ilVQPdjrOBg==}
     peerDependencies:
-      '@aws-lambda-powertools/jmespath': 2.37.0
+      '@aws-lambda-powertools/jmespath': 2.38.0
       '@middy/core': 4.x || 5.x || 6.x || 7.x
     peerDependenciesMeta:
       '@aws-lambda-powertools/jmespath':
@@ -526,16 +526,16 @@ packages:
       '@middy/core':
         optional: true
 
-  '@aws-lambda-powertools/metrics@2.37.0':
-    resolution: {integrity: sha512-noz4dKbvJXIGTfpa4CiB5SwG0NU7u9C7rJHHVveZqDXhLUTok3p3EvJRxiuY4aYO3RaXICmwRRydHUmjFQW9vQ==}
+  '@aws-lambda-powertools/metrics@2.38.0':
+    resolution: {integrity: sha512-JntHD1MHFDzfQZrJC55GWoXdXaiKj5ey8GulO/UMPZB9Ox3jxydmnOuGHYB/3AO3WpP38XLC8GUx0Km/OQJMkw==}
     peerDependencies:
       '@middy/core': 4.x || 5.x || 6.x || 7.x
     peerDependenciesMeta:
       '@middy/core':
         optional: true
 
-  '@aws-lambda-powertools/parameters@2.37.0':
-    resolution: {integrity: sha512-jkWUUrjEyK46/O2J0oPWt+moTRrR+V4TEUrrjLF1oWMIw4xXG5r1qEOmFFExdnCY/fqiWVsLsGOsQ0UZCC7w9Q==}
+  '@aws-lambda-powertools/parameters@2.38.0':
+    resolution: {integrity: sha512-+goNXH7f14iyFHpqbjeG4gPNkrtn25MQAgzI+N4mi+WxFhRYESDUvaxY/hAaDLzJZmKWp4LNbA4kbzmZAAcLTA==}
     peerDependencies:
       '@aws-sdk/client-appconfigdata': '>=3.x'
       '@aws-sdk/client-dynamodb': '>=3.x'
@@ -557,8 +557,8 @@ packages:
       '@middy/core':
         optional: true
 
-  '@aws-lambda-powertools/parser@2.37.0':
-    resolution: {integrity: sha512-zL5jiI/5yGIS03vVboIjHTHW7/wNMU26rPnYcN5u/jkvDSwl+LGjYa+OmTyJjvBHv1sDGbAPabfyhI5XppBJDA==}
+  '@aws-lambda-powertools/parser@2.38.0':
+    resolution: {integrity: sha512-33f/FqYXTc5uInNLB4F7qhRW3c3StJWjDdE6XpWBkcPNW+JjrBDAP7EilOTpb65zhLQ6vySNzrqDgNwZDeQqtA==}
     peerDependencies:
       '@middy/core': 4.x || 5.x || 6.x || 7.x
       zod: 4.x
@@ -568,8 +568,8 @@ packages:
       zod:
         optional: true
 
-  '@aws-lambda-powertools/tracer@2.37.0':
-    resolution: {integrity: sha512-LQ2UCNEU1vc15hDKbttjAm3OKDJxvj6JgR2XzF56OSq4faTEQ+N9+rMirmwYCvd7xD76+phEfk6LPQtglBhIZQ==}
+  '@aws-lambda-powertools/tracer@2.38.0':
+    resolution: {integrity: sha512-uoDZX8bLBVyQL3Ly+4e6Z7kEeJBSaK1orXw6ezvq8jyldbGGCsgvP7hsJNwlEHj1XI9n5C+yxm/DvrH25ANfCQ==}
     peerDependencies:
       '@middy/core': 4.x || 5.x || 6.x || 7.x
     peerDependenciesMeta:
@@ -4444,35 +4444,35 @@ snapshots:
       '@smithy/util-utf8': 4.5.2
       tslib: 2.6.3
 
-  '@aws-lambda-powertools/batch@2.37.0':
+  '@aws-lambda-powertools/batch@2.38.0':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
       '@standard-schema/spec': 1.1.0
 
-  '@aws-lambda-powertools/commons@2.37.0':
+  '@aws-lambda-powertools/commons@2.38.0':
     dependencies:
       '@aws/lambda-invoke-store': 0.3.0
 
-  '@aws-lambda-powertools/jmespath@2.37.0':
+  '@aws-lambda-powertools/jmespath@2.38.0':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
 
-  '@aws-lambda-powertools/logger@2.37.0(@aws-lambda-powertools/jmespath@2.37.0)(@middy/core@7.9.2)':
+  '@aws-lambda-powertools/logger@2.38.0(@aws-lambda-powertools/jmespath@2.38.0)(@middy/core@7.9.2)':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
     optionalDependencies:
-      '@aws-lambda-powertools/jmespath': 2.37.0
+      '@aws-lambda-powertools/jmespath': 2.38.0
       '@middy/core': 7.9.2
 
-  '@aws-lambda-powertools/metrics@2.37.0(@middy/core@7.9.2)':
+  '@aws-lambda-powertools/metrics@2.38.0(@middy/core@7.9.2)':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
     optionalDependencies:
       '@middy/core': 7.9.2
 
-  '@aws-lambda-powertools/parameters@2.37.0(@aws-sdk/client-dynamodb@3.1188.0)(@aws-sdk/client-secrets-manager@3.1188.0)(@aws-sdk/client-ssm@3.1188.0)(@aws-sdk/util-dynamodb@3.996.10(@aws-sdk/client-dynamodb@3.1188.0))(@middy/core@7.9.2)':
+  '@aws-lambda-powertools/parameters@2.38.0(@aws-sdk/client-dynamodb@3.1188.0)(@aws-sdk/client-secrets-manager@3.1188.0)(@aws-sdk/client-ssm@3.1188.0)(@aws-sdk/util-dynamodb@3.996.10(@aws-sdk/client-dynamodb@3.1188.0))(@middy/core@7.9.2)':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
     optionalDependencies:
       '@aws-sdk/client-dynamodb': 3.1188.0
       '@aws-sdk/client-secrets-manager': 3.1188.0
@@ -4480,17 +4480,17 @@ snapshots:
       '@aws-sdk/util-dynamodb': 3.996.10(@aws-sdk/client-dynamodb@3.1188.0)
       '@middy/core': 7.9.2
 
-  '@aws-lambda-powertools/parser@2.37.0(@middy/core@7.9.2)(zod@4.6.7)':
+  '@aws-lambda-powertools/parser@2.38.0(@middy/core@7.9.2)(zod@4.6.7)':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
       '@standard-schema/spec': 1.1.0
     optionalDependencies:
       '@middy/core': 7.9.2
       zod: 4.6.7
 
-  '@aws-lambda-powertools/tracer@2.37.0(@middy/core@7.9.2)':
+  '@aws-lambda-powertools/tracer@2.38.0(@middy/core@7.9.2)':
     dependencies:
-      '@aws-lambda-powertools/commons': 2.37.0
+      '@aws-lambda-powertools/commons': 2.38.0
       '@aws/lambda-invoke-store': 0.3.0
       aws-xray-sdk-core: 3.12.0
     optionalDependencies:
